@@ -1,6 +1,6 @@
 # Yearleaf · Year-in-Review Analyst
 
-PromptWars Raipur warm-up. [Open the app](https://umashankar21.github.io/promptwars-raipur-warmup/)
+PromptWars Raipur warm-up. [Open the app](https://yearleaf-seven.vercel.app/) (live Gemini, no key needed) · [GitHub Pages mirror](https://umashankar21.github.io/promptwars-raipur-warmup/)
 
 ## Try it
 
@@ -21,7 +21,7 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 
 ## Privacy and assumptions
 
-Private means excluded from story generation. Gemini requests send included entries to Google; private entries only when you opt in. Use on-device mode for offline analysis. The app uses no database or analytics. Browser keys are visible to the browser user, so never use a shared production credential. Google quotas and fees may apply. Use only records you are authorized to process.
+Private means excluded from the story always, and from AI requests unless you opt in. Gemini requests send included entries to Google; private entries only when you opt in. Use on-device mode for offline analysis. The app uses no database or analytics. Browser keys are visible to the browser user, so never use a shared production credential. Google quotas and fees may apply. Use only records you are authorized to process.
 
 Assumes one year per batch, at most 150 entries and 32,000 characters. CSV files need a header row; other text is read line by line. Calendar import reads event starts, summaries and descriptions without expanding recurrence. Keyword tone is a word count, not sentiment analysis. Sparse data can distort comparisons. Model access varies by browser and region.
 
