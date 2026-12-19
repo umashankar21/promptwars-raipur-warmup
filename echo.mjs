@@ -8,30 +8,22 @@ const prompts = {
 
 export function setupEcho({show, analyze, demo}) {
   const library = $('library'), tools = $('tools'), notes = $('notes')
-  let opener
+  // Evidence is an inline panel in the conversation, so the review stays in view. Opening it never moves focus.
   const openEvidence = () => {
-    if (!library.open) {
-      $('drawerMessage').textContent = ''
-      opener = document.activeElement
-      library.showModal()
-    }
+    library.hidden = false
+    library.open = true
+    library.scrollIntoView({block:'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})
   }
-  function restoreFocus() {
-    if (opener?.isConnected && !library.open) opener.focus({preventScroll:true})
-    opener = null
-  }
-  library.addEventListener('close', () => { if (!library.open) restoreFocus() })
+  library.addEventListener('toggle', () => $('sourcesBtn').setAttribute('aria-expanded', String(library.open)))
   const close = () => {
-    if (library.open) { library.close(); restoreFocus() }
+    library.open = false
     if (tools.open) tools.close()
   }
-  for (const drawer of [library, tools]) {
-    drawer.querySelector('[data-close]').onclick = close
-    drawer.onclick = e => {
-      if (e.target === drawer && (e.clientX < drawer.getBoundingClientRect().left || e.clientX > drawer.getBoundingClientRect().right)) close()
-    }
+  tools.querySelector('[data-close]').onclick = close
+  tools.onclick = e => {
+    if (e.target === tools && (e.clientX < tools.getBoundingClientRect().left || e.clientX > tools.getBoundingClientRect().right)) close()
   }
-  $('sourcesBtn').onclick = openEvidence
+  $('sourcesBtn').onclick = () => { openEvidence(); library.querySelector('summary').focus({preventScroll:true}) }
   $('toolsBtn').onclick = () => tools.showModal()
   $('selectEngine').onclick = () => { openEvidence(); $('mode').focus() }
   $('startAnalysis').onclick = analyze
@@ -43,7 +35,7 @@ export function setupEcho({show, analyze, demo}) {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('add').click()
   }
 
-  let lens = ''
+  let lens = '', shown = 0
   const starters = [...$('starters').querySelectorAll('button')]
   for (const b of starters) b.onclick = () => {
     lens = b.dataset.lens
@@ -64,6 +56,12 @@ export function setupEcho({show, analyze, demo}) {
 
   function update({rows, page, mode, setup, included, profile, busy}) {
     const count = rows.length
+    library.hidden = !count
+    // First entries of a new review: show the evidence and its Analyze button; analysis results collapse it again.
+    if (count && !shown && setup) library.open = true
+    shown = count
+    $('review').hidden = setup
+    $('demo').hidden = setup
     $('total').textContent = count || ''
     $('guide').hidden = !setup
     $('shortcuts').hidden = setup || !count

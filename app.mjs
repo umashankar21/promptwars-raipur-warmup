@@ -1,5 +1,5 @@
 import {attachYearweave} from './yearweave.mjs?v=44'
-import {setupEcho} from './echo.mjs?v=43'
+import {setupEcho} from './echo.mjs?v=45'
 import {renderWrapped} from './wrapped.mjs?v=44'
 import {renderVision} from './vision.mjs'
 import {renderBook} from './book.mjs'

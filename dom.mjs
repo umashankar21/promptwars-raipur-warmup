@@ -28,5 +28,4 @@ export function selectField(parent, options, value, ariaLabel, onChange) {
 
 export function status(message) {
   $('status').textContent = message
-  if ($('library')?.open) $('drawerMessage').textContent = message
 }

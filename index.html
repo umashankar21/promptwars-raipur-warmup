@@ -7,8 +7,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://yearleaf-seven.vercel.app; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Yearleaf — Year in review</title>
 <link rel="stylesheet" href="style.css?v=44">
-<script type="module" src="app.mjs?v=44"></script>
-<link rel="stylesheet" href="echo.css?v=44">
+<script type="module" src="app.mjs?v=45"></script>
+<link rel="stylesheet" href="echo.css?v=45">
 </head>
 <body>
 <header><button id="home" aria-label="Yearleaf home"><i></i> Yearleaf</button>
@@ -40,7 +40,7 @@
 <div class="echoBar">
 <button id="toolsBtn" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16M2 10h12M2 16h16"/></svg>Workspace</button>
 <span id="session"></span>
-<button id="sourcesBtn" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5V3h6l2 2h8v12H2zM2 8h16"/></svg>Evidence <span id="total"></span></button>
+<button id="sourcesBtn" aria-controls="library" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5V3h6l2 2h8v12H2zM2 8h16"/></svg>Evidence <span id="total"></span></button>
 </div>
 <p id="notice" role="status"></p>
 <div id="conversation">
@@ -66,8 +66,8 @@
 <p id="consent" class="hint"></p>
 <div class="guideActions"><button id="selectEngine">Analysis settings</button><button id="startAnalysis" class="primary">Reflect with Echo →</button><button id="tryDemo">Explore a sample year →</button></div>
 </section>
-<dialog class="drawer" id="library" aria-labelledby="evidenceTitle">
-<div class="drawerTop"><h2 id="evidenceTitle">Your evidence <span id="count"></span></h2><button data-close aria-label="Close evidence">×</button></div>
+<details class="evidencePanel" id="library" hidden>
+<summary><h2 id="evidenceTitle">Your evidence <span id="count"></span></h2><span class="hint">Sources, privacy and engine</span></summary>
 <div id="drawerComposer"></div>
 <p class="hint">Paste one entry per line or add a journal, CSV, TSV or ICS file. Up to 32 KB per file, 150 entries and 32,000 characters total.</p>
 <div id="sources"></div>
@@ -83,7 +83,7 @@
 <p id="drawerMessage" role="status"></p>
 <button class="primary" id="review">Analyze my year →</button>
 <button id="demo">Load guided example</button>
-</dialog>
+</details>
 <dialog class="drawer" id="tools" aria-labelledby="toolsTitle">
 <div class="drawerTop"><h2 id="toolsTitle">Workspace</h2><button data-close aria-label="Close workspace">×</button></div>
 <nav aria-label="Review sections"><small>REFLECT</small><button data-page="review">Insights</button><button data-page="wrapped">Wrapped</button><button data-page="ask">Ask &amp; revise</button><small>IMAGINE</small><button data-page="vision">Vision Board</button><button data-page="book">Vision Book</button><small>GROW</small><button data-page="plan">Planner</button><button data-page="tracker">Tracker</button><button data-page="pulse">Growth Pulse</button><button data-page="story">Story Studio</button></nav></dialog>
