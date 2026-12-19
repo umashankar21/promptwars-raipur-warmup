@@ -1,6 +1,6 @@
 import {parse,eligible,prompt,validate} from './core.mjs'
 import {generate} from './ai.mjs'
-import {example,notes,privateIds} from './example.mjs'
+import {example,notes,privateIds} from './example.mjs?v=26'
 const $=id=>document.getElementById(id)
 const out=$('output'), mode=$('mode')
 mode.value='manual'
