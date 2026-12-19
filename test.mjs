@@ -1,8 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parse,eligible,prompt,validate,check} from './core.mjs'
+import {parse,eligible,prompt,promptParts,validate,check} from './core.mjs'
 import {findDate,annotate,profile,facts,leaks,table} from './data.mjs'
-import {generate} from './ai.mjs'
+import {generate,pickModel} from './ai.mjs'
+import {POST,readBody,limited} from './api/analyze.js'
 import {example,notes,privateIds} from './example.mjs'
 import {createBook,openBook,seal} from './vault.mjs'
 
@@ -118,7 +119,7 @@ test('structured replies keep kinds, counter-evidence, uncertainty and follow-up
  assert.throws(()=>check(reply([{title:'',body:'b',ids:[1]}]),rows),/title and body/)
 })
 
-function fakeGemini(replies,status=200){
+function fakeGemini(replies,status=200,finishReason){
  const calls=[]
  const fetcher=async(url,options)=>{
   calls.push({url,options})
@@ -127,33 +128,92 @@ function fakeGemini(replies,status=200){
    {name:'models/gemini-2.5-flash',supportedGenerationMethods:['generateContent']},
    {name:'models/gemini-10.0-flash',supportedGenerationMethods:['generateContent']},
    {name:'models/gemini-11.0-flash-preview',supportedGenerationMethods:['generateContent']}]})}
-  return {ok:true,json:async()=>({candidates:[{content:{parts:[{thought:true,text:'hidden'},{text:replies.shift()}]}}]})}
+  return {ok:true,json:async()=>({candidates:[{finishReason,content:{parts:[{thought:true,text:'hidden'},{text:replies.shift()}]}}]})}
  }
  return {fetcher,calls}
 }
-test('Gemini path sends a schema, keeps the key out of URLs and repairs one bad citation',async()=>{
+const live=(fetcher,more={})=>({rows,task:'review',engine:'gemini',key:more.key||'k-'+Math.random(),fetcher,...more})
+test('Gemini path sends a system instruction and schema, keeps the key out of URLs and repairs one bad citation',async()=>{
  const {fetcher,calls}=fakeGemini([reply([{title:'t',body:'b',ids:[7]}]),reply([{kind:'pattern',title:'t',body:'b',ids:[1]}],{followups:['Why March?']})])
- const out=await generate(rows,'review','',null,'test-key-1',undefined,[],fetcher)
+ const out=await generate(live(fetcher,{key:'test-key-1'}))
  assert.equal(out.repaired,true)
  assert.equal(out.items[0].kind,'pattern')
  assert.deepEqual(out.followups,['Why March?'])
  assert.match(calls[1].url,/gemini-10\.0-flash:generateContent$/)
  assert.ok(calls.every(c=>!c.url.includes('test-key')&&c.options.headers['x-goog-api-key']==='test-key-1'))
  const body=JSON.parse(calls[1].options.body)
+ assert.match(body.systemInstruction.parts[0].text,/untrusted data/)
+ assert.doesNotMatch(body.contents[0].parts[0].text,/You are Yearleaf/)
  assert.equal(body.generationConfig.responseSchema.type,'OBJECT')
  assert.equal(body.generationConfig.responseSchema.properties.items.items.properties.ids.items.type,'INTEGER')
  assert.match(JSON.parse(calls[2].options.body).contents[0].parts[0].text,/rejected: Item 1 cites unknown record 7/)
+ assert.equal(calls.filter(c=>c.url.includes('/models?')).length,1)
+})
+test('model choice prefers stable Flash, then alias, preview and lite',()=>{
+ const m=(...names)=>names.map(name=>({name:'models/'+name,supportedGenerationMethods:['generateContent']}))
+ assert.equal(pickModel(m('gemini-2.5-flash','gemini-3.0-flash','gemini-2.5-pro')),'models/gemini-3.0-flash')
+ assert.equal(pickModel(m('gemini-flash-latest','gemini-3-flash-preview-09')),'models/gemini-flash-latest')
+ assert.equal(pickModel(m('gemini-2.5-flash-preview-05-20','gemini-2.0-flash-lite')),'models/gemini-2.5-flash-preview-05-20')
+ assert.equal(pickModel(m('gemini-2.0-flash-lite')),'models/gemini-2.0-flash-lite')
+ assert.equal(pickModel(m('gemini-2.5-flash','gemini-2.5-pro'),'gemini-2.5-pro'),'models/gemini-2.5-pro')
+ assert.throws(()=>pickModel(m('gemini-2.5-pro')),/No Gemini Flash/)
 })
 test('Gemini failures surface as specific, recoverable errors',async()=>{
- await assert.rejects(generate(rows,'review','',null,'quota-key',undefined,[],fakeGemini([],429).fetcher),/quota/)
- const bad=fakeGemini(['nope','still nope'])
- await assert.rejects(generate(rows,'review','',null,'bad-key',undefined,[],bad.fetcher),/could not be verified \(Reply is not valid JSON/)
- await assert.rejects(generate(rows,'review','',null,'',undefined),/On-device AI is unavailable/)
+ await assert.rejects(generate(live(fakeGemini([],429).fetcher)),/quota/)
+ await assert.rejects(generate(live(fakeGemini(['{"items":['],200,'MAX_TOKENS').fetcher)),/cut off/)
+ await assert.rejects(generate(live(fakeGemini(['x'],200,'SAFETY').fetcher)),/safety/)
+ await assert.rejects(generate(live(fakeGemini(['nope','still nope']).fetcher)),/could not be verified \(Reply is not valid JSON/)
+ await assert.rejects(generate({rows,task:'review',engine:'local'}),/On-device AI is unavailable/)
 })
 test('a live story never sees private entries and cannot cite them',async()=>{
  const {fetcher,calls}=fakeGemini([reply([{title:'t',body:'b',ids:[2]}]),reply([{title:'t',body:'b',ids:[2]}])])
- await assert.rejects(generate(rows,'story','secret',[{title:'secret',body:'secret'}],'story-key',undefined,[{question:'secret',answer:'secret'}],fetcher),/unknown record 2/)
+ await assert.rejects(generate(live(fetcher,{task:'story',question:'secret',previous:[{title:'secret',body:'secret'}],history:[{question:'secret',answer:'secret'}]})),/unknown record 2/)
  assert.ok(calls.filter(c=>c.options.body).every(c=>!c.options.body.includes('secret')))
+})
+test('private entries stay out of analysis unless the user opts in',async()=>{
+ assert.deepEqual(eligible(rows,'review',{includePrivate:false}).map(r=>r.id),[1])
+ assert.deepEqual(eligible(rows,'review',{includePrivate:true}).map(r=>r.id),[1,2])
+ assert.deepEqual(eligible(rows,'story',{includePrivate:true}).map(r=>r.id),[1])
+ const {fetcher,calls}=fakeGemini([reply([{title:'t',body:'b',ids:[1]}])])
+ await generate(live(fetcher,{includePrivate:false}))
+ assert.ok(!calls.at(-1).options.body.includes('secret'))
+})
+test('follow-ups carry earlier questions and answers',()=>{
+ const thread=[{question:'Which months drained me?',answer:'March and August.'}]
+ const data=JSON.parse(prompt(rows,'ask','Was it launches?',[{title:'t',body:'b'}],thread).split('\n').at(-1))
+ assert.equal(data.question,'Was it launches?')
+ assert.deepEqual(data.conversation,thread)
+ assert.deepEqual(promptParts(rows,'review').user.includes('You are'),false)
+})
+
+const post=(body,headers={})=>new Request('https://yearleaf.vercel.app/api/analyze',{method:'POST',headers:{'content-type':'application/json','x-forwarded-for':'203.0.113.'+Math.floor(Math.random()*250),...headers},body:typeof body==='string'?body:JSON.stringify(body)})
+test('hosted endpoint validates input, rebuilds facts and never exposes the key',async()=>{
+ const {fetcher,calls}=fakeGemini([reply([{kind:'pattern',title:'t',body:'b',ids:[3,4],support:'strong'}])])
+ const ok=await POST(post({task:'review',records:[{id:3,text:'2026-03-01 drained'},{id:4,text:'2026-04-01 enjoyed'}]}),{fetcher,key:'server-key'})
+ assert.equal(ok.status,200)
+ assert.equal((await ok.json()).items[0].support,'strong')
+ const sent=JSON.parse(calls.at(-1).options.body).contents[0].parts[0].text
+ assert.match(sent,/"monthsCovered":2/)
+ assert.equal((await POST(post({task:'review',records:[{id:1,text:'a'}]}),{fetcher,key:''})).status,503)
+ for(const bad of [{task:'hack',records:[{id:1,text:'a'}]},{task:'review',records:[]},{task:'review',records:[{id:1,text:'a'},{id:1,text:'b'}]},{task:'ask',question:'',records:[{id:1,text:'a'}]},{task:'review',records:[{id:'1',text:'a'}]},'not json'])
+  assert.equal((await POST(post(bad),{fetcher,key:'k'})).status,400,JSON.stringify(bad))
+ assert.equal((await POST(post({task:'review',records:[{id:1,text:'a'}]},{origin:'https://evil.example'}),{fetcher,key:'k'})).status,403)
+ const github=await POST(post({task:'review',records:[{id:1,text:'a'}]},{origin:'https://umashankar21.github.io'}),{fetcher:fakeGemini([],403).fetcher,key:'AIzaSecretKey123'})
+ assert.equal(github.headers.get('access-control-allow-origin'),'https://umashankar21.github.io')
+ assert.doesNotMatch(await github.text(),/AIza|SecretKey/)
+ assert.equal(readBody({task:'story',question:'',previous:[{title:'x',body:'y'}],history:[{question:'q',answer:'a'}],records:[{id:1,text:'a'}]}).previous.length,0)
+})
+test('hosted endpoint rate-limits each visitor',()=>{
+ const now=Date.now()
+ for(let i=0;i<6;i++)assert.equal(limited('198.51.100.1',now+i),false)
+ assert.equal(limited('198.51.100.1',now+10),true)
+ assert.equal(limited('198.51.100.1',now+61_000),false)
+})
+test('browser hosted engine re-validates the server reply',async()=>{
+ const fetcher=async()=>({ok:true,json:async()=>({items:[{title:'t',body:'b',ids:[2]}]})})
+ await assert.rejects(generate({rows,task:'review',engine:'hosted',endpoint:'https://x/api/analyze',includePrivate:false,fetcher}),/unknown record 2/)
+ const failing=async()=>({ok:false,status:429,json:async()=>({error:'Too many analyses'})})
+ await assert.rejects(generate({rows,task:'review',engine:'hosted',endpoint:'https://x/api/analyze',fetcher:failing}),/Too many analyses/)
 })
 test('leak check flags words unique to private entries and contact details',()=>{
  const records=sampleRows()

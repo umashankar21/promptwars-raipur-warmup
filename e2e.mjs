@@ -11,8 +11,27 @@ import assert from 'node:assert/strict'
 const root = dirname(fileURLToPath(import.meta.url))
 const chromePath = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p)
 const types = {'.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css'}
+// The real hosted endpoint runs locally against a mocked Gemini API. No key or network call to Google is involved.
+process.env.GEMINI_API_KEY = 'e2e-placeholder-not-a-key'
+const api = await import('./api/analyze.js')
+const sentToGemini = []
+const fakeGemini = async (url, options) => {
+  if (url.includes('/models?')) return Response.json({models: [{name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent']}]})
+  const user = JSON.parse(options.body).contents[0].parts[0].text
+  sentToGemini.push(user)
+  const ids = JSON.parse(user).records.map(r => r.id)
+  return Response.json({candidates: [{content: {parts: [{text: JSON.stringify({items: [{kind: 'pattern', title: 'Hosted live finding', body: 'Generated through the hosted endpoint.', ids: ids.slice(0, 2), support: 'strong'}], followups: ['What changed in July?']})}]}}]})
+}
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+  if (path === '/api/analyze') {
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const request = new Request('http://' + req.headers.host + req.url, {method: req.method, headers: req.headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : Buffer.concat(chunks)})
+    const response = await (req.method === 'POST' ? api.POST(request, {fetcher: fakeGemini, key: 'e2e-placeholder'}) : req.method === 'OPTIONS' ? api.OPTIONS(request) : api.GET(request))
+    res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()))
+    return
+  }
   const file = join(root, path === '/' ? 'index.html' : path)
   if (!file.startsWith(root) || !types[extname(file)]) return res.writeHead(404).end()
   try { res.writeHead(200, {'Content-Type': types[extname(file)]}).end(await readFile(file)) } catch { res.writeHead(404).end() }
@@ -113,13 +132,32 @@ try {
     await until(`/Privacy check passed/.test(document.getElementById('output').textContent)`, 'story privacy check')
     assert.match(await text('#status'), /Prewritten example/)
   })
+  if (!process.env.BASE) await step('hosted Gemini is the default engine and analyzes the sample live; private entries need opt-in', async () => {
+    await js(`document.querySelector('nav [data-page=review]').click()`)
+    await buttonText('Analyze this sample live with Gemini')
+    await until(`/Hosted live finding/.test(document.getElementById('output').textContent)`, 'hosted result')
+    assert.equal(await js(`document.getElementById('mode').value`), 'hosted')
+    assert.match(await text('#output'), /YEARLEAF AI · GEMINI · LIVE/)
+    assert.match(await text('#status'), /Generated live from 24 entries/)
+    assert.doesNotMatch(sentToGemini.at(-1), /dental|Pune/)
+    await click('#includePrivate')
+    await click('#review')
+    await until(`/Generated live from 26 entries/.test(document.getElementById('status').textContent)`, 'opt-in analysis')
+    assert.match(sentToGemini.at(-1), /dental/)
+    await js(`[...document.querySelectorAll('#output .chip')].find(b=>b.textContent==='Source 2').click()`)
+    assert.equal(await js('document.activeElement.id'), 'source2')
+    assert.ok(await js(`document.getElementById('source2').classList.contains('flash')`))
+    await click('#includePrivate')
+    assert.equal(await js(`document.querySelectorAll('#output .card').length`), 0, 'changing privacy clears stale results')
+  })
   await step('manual AI chat: grounded prompt, fabricated citations rejected, valid reply rendered', async () => {
     await setMode('manual')
     await js(`document.querySelector('nav [data-page=review]').click()`)
     await click('#review')
     await until(`document.getElementById('instructions')`, 'manual prompt')
     const instructions = await js(`document.getElementById('instructions').value`)
-    assert.match(instructions, /"facts":\{"entries":26/)
+    assert.match(instructions, /"facts":\{"entries":24/)
+    assert.doesNotMatch(instructions, /dental|Pune/)
     assert.match(instructions, /untrusted data/)
     await js(`(()=>{const r=document.getElementById('reply');r.value='draft kept';r.dispatchEvent(new Event('input'))})()`)
     await click('#m2026-03')

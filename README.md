@@ -21,13 +21,21 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 
 ## Privacy and assumptions
 
-Private means excluded from story generation. Other Gemini requests send included evidence to Google, including private notes. Use on-device mode for offline analysis. The app uses no database or analytics. Browser keys are visible to the browser user, so never use a shared production credential. Google quotas and fees may apply. Use only records you are authorized to process.
+Private means excluded from story generation. Gemini requests send included entries to Google; private entries only when you opt in. Use on-device mode for offline analysis. The app uses no database or analytics. Browser keys are visible to the browser user, so never use a shared production credential. Google quotas and fees may apply. Use only records you are authorized to process.
 
 Assumes one year per batch, at most 150 entries and 32,000 characters. CSV files need a header row; other text is read line by line. Calendar import reads event starts, summaries and descriptions without expanding recurrence. Keyword tone is a word count, not sentiment analysis. Sparse data can distort comparisons. Model access varies by browser and region.
 
 ## Development
 
 No dependencies or build. Run **python3 -m http.server 8000** and open http://localhost:8000. Run **node --test test.mjs** for parsing, statistics, citation, privacy, mocked Gemini and notebook tests. Run **node e2e.mjs** for the browser journey in headless Chrome (sample, month filter, evidence, manual AI chat, challenge, story privacy, import, error recovery, keyboard, notebook and 375 px layout). Set CHROME to the browser path if needed, or BASE to test the deployed site. Deploy the repository root on main with GitHub Pages.
+
+## Hosted AI (Vercel)
+
+`api/analyze.js` is a serverless function that keeps `GEMINI_API_KEY` on the server, so visitors get live Gemini analysis without a key. It accepts structured records only (never a free-form prompt), recomputes dates and facts itself, applies the same citation validation, rate-limits each visitor (6 per minute, 40 per hour per instance) and only answers browsers from its own origin or `ALLOWED_ORIGINS` (GitHub Pages is allowed by default). Errors never echo the key.
+
+Deploy: `vercel login`, `vercel link`, `vercel env add GEMINI_API_KEY production` (type the key at the prompt; never commit it), then `vercel deploy --prod`. Optional: `GEMINI_MODEL` to pin a model, `ALLOWED_ORIGINS` as a comma list. To let the GitHub Pages copy use it, put the endpoint URL in the `yearleaf-api` meta tag in index.html and add its origin to the CSP `connect-src`. Use a key restricted to the Generative Language API with a budget or free-tier quota.
+
+Private entries are excluded from every AI request unless **Include private entries in AI analysis** is ticked, and always excluded from the story.
 
 ## Notebook and UI
 

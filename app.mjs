@@ -1,10 +1,28 @@
-import {parse,eligible,prompt,check,LIMITS} from './core.mjs?v=32'
-import {annotate,profile,leaks} from './data.mjs?v=32'
-import {generate} from './ai.mjs?v=32'
-import {example,notes,privateIds} from './example.mjs?v=32'
+import {parse,eligible,prompt,check,LIMITS} from './core.mjs?v=33'
+import {annotate,profile,leaks} from './data.mjs?v=33'
+import {generate} from './ai.mjs?v=33'
+import {example,notes,privateIds} from './example.mjs?v=33'
 const $=id=>document.getElementById(id)
 const out=$('output'), mode=$('mode')
 mode.value='manual'
+// Hosted AI: same origin on Vercel (or local dev), otherwise the endpoint declared in index.html. Never taken from the URL.
+let hostedEndpoint=null
+const defaultMode=()=>hostedEndpoint?'hosted':'manual'
+async function detectHosted(){
+ const declared=document.querySelector('meta[name=yearleaf-api]')?.content.trim()
+ const local=/\.vercel\.app$|^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+ const url=local?new URL('api/analyze',location.href).href:declared
+ if(!url)return
+ try{
+  const r=await fetch(url,{signal:AbortSignal.timeout(5000)})
+  if(r.ok&&(await r.json()).configured){
+   hostedEndpoint=url
+   $('hostedOption').disabled=false
+   if(!rows.length||(!guided&&mode.value==='manual'&&!results.review))mode.value='hosted'
+   render()
+  }
+ }catch{}
+}
 let rows=[], page='review', results={}, active, sequence=0, guided=false, focusMonth=null, failure=null, manual=null
 function node(parent,tag,text,cls=''){
  const el=document.createElement(tag)
@@ -31,7 +49,7 @@ function change(){
  guided=false
  failure=null
  manual=null
- if(mode.value==='sample')mode.value='manual'
+ if(mode.value==='sample')mode.value=defaultMode()
  results={}
  status('Evidence or engine changed. Generate a fresh review.')
  render()
@@ -104,9 +122,9 @@ $('demo').onclick=()=>{
  status('Guided example · prewritten, no AI request.')
  show('review')
 }
-$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;failure=null;manual=null;focusMonth=null;mode.value='manual';$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
+$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;failure=null;manual=null;focusMonth=null;mode.value=defaultMode();$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
 mode.onchange=()=>{
- if(mode.value==='sample'){mode.value='manual';change();$('demo').click();return}
+ if(mode.value==='sample'){mode.value=defaultMode();change();$('demo').click();return}
  if(mode.value!=='cloud')$('key').value=''
  change()
 }
@@ -132,8 +150,8 @@ function accept(task,reply,question){
 }
 async function run(task,question=''){
  if(!rows.length)return status('Add entries or load the example first.')
- const input=eligible(rows,task)
- if(!input.length)return status('All entries are private. No story can be created.')
+ const input=eligible(rows,task,{includePrivate:$('includePrivate').checked})
+ if(!input.length)return status(task==='story'?'All entries are private. No story can be created.':'All entries are private. Tick “Include private entries” to analyze them.')
  if(task==='ask'&&!question.trim())return status('Enter a question or correction.')
  failure=null
  if(mode.value==='manual'){
@@ -144,18 +162,19 @@ async function run(task,question=''){
    return
  }
  const key=mode.value==='cloud'?$('key').value.trim():''
+ if(mode.value==='hosted'&&!hostedEndpoint)return status('Yearleaf AI is unavailable here. Choose another engine.')
  if(mode.value==='cloud'&&!key){status('Enter your Gemini API key.');return $('key').focus()}
  stop()
  const request=active=new AbortController()
  const timer=setTimeout(()=>request.abort(),60000)
- const engine=guided?'the prewritten example':mode.value==='cloud'?'Gemini Flash':'on-device AI'
+ const engine=guided?'the prewritten example':mode.value==='cloud'?'Gemini Flash':mode.value==='hosted'?'Yearleaf AI (Gemini)':'on-device AI'
  show(task)
  $('cancel').hidden=false
  out.setAttribute('aria-busy','true')
  node(out,'div','Reading '+input.length+' entries with '+engine+'…','card loading')
  status('Analyzing '+input.length+' entries…')
  try{
-  const reply=guided?{items:example[task],followups:[]}:await generate(input,task,question,previousFor(task),key,request.signal,results.thread)
+  const reply=guided?{items:example[task],followups:[]}:await generate({rows:input,task,question,previous:previousFor(task),history:results.thread,engine:{cloud:'gemini',hosted:'hosted',local:'local'}[mode.value],key,endpoint:hostedEndpoint,signal:request.signal})
   if(active!==request)return
   accept(task,reply,question)
   status(guided?'Prewritten example · choose an AI engine for live analysis.':'Generated live from '+input.length+' entries'+(reply.repaired?' after one automatic citation repair':'')+'. Check the cited sources.')
@@ -171,11 +190,11 @@ async function run(task,question=''){
 }
 function manualPanel(){
  const {task,question}=manual
- const input=eligible(rows,task)
+ const input=eligible(rows,task,{includePrivate:$('includePrivate').checked})
  const instructions=prompt(input,task,question,previousFor(task),results.thread)
  const panel=node(out,'section','','card manual')
  node(panel,'h3','Use your AI chat')
- node(panel,'p','Review this prompt before sharing. '+(task==='story'?'Start a new temporary chat without earlier context. Only public records are included.':'Includes private entries. Send only if you consent to sharing with your provider.'))
+ node(panel,'p','Review this prompt before sharing. '+(task==='story'?'Start a new temporary chat without earlier context. Only public records are included.':($('includePrivate').checked&&input.some(r=>r.private)?'Includes private entries. Send only if you consent to sharing with your provider.':'Private entries are not included.')))
  node(panel,'label','1. Copy into a fresh AI conversation').htmlFor='instructions'
  const source=node(panel,'textarea','')
  source.id='instructions';source.readOnly=true;source.rows=6;source.value=instructions
@@ -239,7 +258,7 @@ function evidence(card,item){
  const all=[...item.ids,...(item.counter||[])]
  if(!all.length){node(card,'p','No entry supports this directly. Treat it as a gap to check.','hint');return}
  const line=node(card,'div','','line')
- for(const id of item.ids)button(line,'Source '+id,()=>{focusMonth=null;sources();$('source'+id)?.focus()},'chip').setAttribute('aria-label','Go to source '+id)
+ for(const id of item.ids)button(line,'Source '+id,()=>{focusMonth=null;sources();const el=$('source'+id);if(!el)return;el.scrollIntoView({block:'nearest'});el.focus({preventScroll:true});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600)},'chip').setAttribute('aria-label','Go to source '+id)
  const toggle=button(line,'Show evidence ('+all.length+')',()=>{
   const open=toggle.getAttribute('aria-expanded')!=='true'
   toggle.setAttribute('aria-expanded',String(open))
@@ -273,7 +292,8 @@ function render(){
  sessionLabel()
  sources()
  $('cloud').hidden=mode.value!=='cloud'
- $('engine').textContent=guided?'Prewritten walkthrough. Editing a source exits example mode.':mode.value==='manual'?'Copy a prepared prompt into your AI chat, then paste the response back.':mode.value==='local'?'Requires a browser with an installed Prompt API model. No upload.':'Live analysis with Gemini Flash using your key.'
+ $('hostedOption').disabled=!hostedEndpoint
+ $('engine').textContent=guided?'Prewritten walkthrough. Editing a source exits example mode.':mode.value==='manual'?'Copy a prepared prompt into your AI chat, then paste the response back.':mode.value==='local'?'Requires a browser with an installed Prompt API model. No upload.':mode.value==='hosted'?'Live Gemini analysis through Yearleaf. No key needed. Entries are sent to Google for this request only and are not stored.':'Live analysis with Gemini Flash using your key.'
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',String(page===b.dataset.page)))
  if(out.getAttribute('aria-busy'))return
  out.replaceChildren()
@@ -286,11 +306,11 @@ function render(){
   button(box,'Explore a sample year →',()=>$('demo').click(),'primary')
   return
  }
- node(out,'small',guided?'GUIDED EXAMPLE · PREWRITTEN':mode.value==='cloud'?'GEMINI FLASH · LIVE':mode.value==='manual'?'YOUR AI CHAT':'ON-DEVICE AI · LIVE')
+ node(out,'small',guided?'GUIDED EXAMPLE · PREWRITTEN':mode.value==='cloud'?'GEMINI FLASH · LIVE':mode.value==='hosted'?'YEARLEAF AI · GEMINI · LIVE':mode.value==='manual'?'YOUR AI CHAT':'ON-DEVICE AI · LIVE')
  node(out,'h2',({review:'Your year in focus',ask:'Ask & challenge',plan:'Experiments for next year',story:'Your shareable story'})[page])
  if(guided){
   node(out,'p','Raipur · Product designer · 2026 · 26 fictional records · 2 private. These findings are prewritten to show the flow.','hint')
-  button(out,'Analyze this sample live with my AI',()=>{mode.value='manual';change();run('review')})
+  button(out,hostedEndpoint?'Analyze this sample live with Gemini':'Analyze this sample live with my AI',()=>{mode.value=defaultMode();change();run('review')})
  }
  if(page==='review')timeline()
  if(manual&&manual.task===page)return manualPanel()
@@ -311,7 +331,7 @@ function render(){
   for(const t of results.thread||[]){if(t.question!==results.question)node(out,'p','Earlier: '+t.question,'hint')}
   if(results.question)node(out,'p','You asked: '+results.question,'asked')
  }
- if(page==='story')node(out,'p',eligible(rows,page).length+' public entries. Private records and conversation history are excluded. Review the text before sharing.')
+ if(page==='story')node(out,'p',eligible(rows,'story').length+' public entries. Private records and conversation history are excluded. Review the text before sharing.')
  if(page!=='ask'&&!results[page])button(out,({review:'Analyze entries',plan:'Build my plan',story:'Create story'})[page],()=>run(page),'primary')
  for(const item of results[page]||[]){
   const card=node(out,'section','','card')
@@ -350,7 +370,7 @@ function render(){
   }
  }
 }
-import {createBook,openBook,seal} from './vault.mjs?v=32'
+import {createBook,openBook,seal} from './vault.mjs?v=33'
 const storageName='yearleaf.notebook.v1'
 let vault=null, snapshot='', stored=''
 function sessionLabel(){
@@ -413,7 +433,7 @@ $('account').onclick=()=>{
    $('key').value=$('notes').value=''
    $('notice').textContent=''
    status('')
-   mode.value='manual'
+   mode.value=defaultMode()
    page='review'
    render()
    $('home').click()
@@ -456,7 +476,7 @@ $('credentials').onsubmit=async event=>{
      sequence=Math.max(0,...rows.map(r=>r.id))
      $('notes').value=opened.book.draft||''
      $('key').value=''
-     mode.value='manual'
+     mode.value=defaultMode()
      guided=false
      failure=null
      manual=null
@@ -480,3 +500,5 @@ $('credentials').onsubmit=async event=>{
  finally{$('unlock').disabled=false}
 }
 render()
+$('includePrivate').onchange=()=>change()
+detectHosted()

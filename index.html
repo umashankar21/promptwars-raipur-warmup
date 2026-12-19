@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="yearleaf-api" content="">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Yearleaf — Year in review</title>
-<link rel="stylesheet" href="style.css?v=32">
-<script type="module" src="app.mjs?v=32"></script>
+<link rel="stylesheet" href="style.css?v=33">
+<script type="module" src="app.mjs?v=33"></script>
 </head>
 <body>
 <header><button id="home" aria-label="Yearleaf home"><i></i> Yearleaf</button>
@@ -39,12 +40,13 @@
 <div class="line"><button id="add">Add notes</button><label class="upload">Import file<input id="file" type="file" accept=".csv,.txt,.md,.ics,.tsv,.text,.log" aria-label="Import file"></label></div>
 <p class="hint">Journals, retros (dated headings), CSV/TSV with a header row or ICS · 32 KB per file<br>Up to 150 entries and 32,000 characters total.</p>
 <div id="sources"></div>
-<p class="hint">Private entries inform your analysis and plan. They are excluded from the shareable story.</p>
+<label class="check"><input type="checkbox" id="includePrivate"> Include private entries in AI analysis</label>
+<p class="hint">Private entries stay out of AI requests unless you tick this. They are always excluded from the shareable story.</p>
 <label for="mode">Analysis engine</label>
-<select id="mode"><option value="local">On-device AI</option><option value="cloud">Gemini Flash · own key</option><option value="manual">Use my AI chat · copy and paste</option><option value="sample">Guided example · prewritten</option></select>
+<select id="mode"><option value="hosted" id="hostedOption" disabled>Yearleaf AI · Gemini, no key needed</option><option value="local">On-device AI</option><option value="cloud">Gemini Flash · own key</option><option value="manual">Use my AI chat · copy and paste</option><option value="sample">Guided example · prewritten</option></select>
 <div id="cloud" hidden>
 <label for="key">Your Gemini API key</label><input id="key" type="password" autocomplete="off">
-<p class="hint">Analysis sends included notes, including private ones, to Google. Questions and plans include prior findings. Use a restricted temporary key. API fees may apply. The API key is never saved.</p>
+<p class="hint">Analysis sends included notes to Google. Private entries are sent only if you tick Include private entries. Questions and plans include prior findings. Use a restricted temporary key. API fees may apply. The API key is never saved.</p>
 </div>
 <p id="engine" class="hint"></p>
 <button class="primary" id="review">Analyze my year →</button>
