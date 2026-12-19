@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Yearleaf — Year in review</title>
-<link rel="stylesheet" href="style.css?v=31">
-<script type="module" src="app.mjs?v=31"></script>
+<link rel="stylesheet" href="style.css?v=32">
+<script type="module" src="app.mjs?v=32"></script>
 </head>
 <body>
 <header><button id="home" aria-label="Yearleaf home"><i></i> Yearleaf</button>
@@ -36,8 +36,8 @@
 <h2>Your evidence <span id="count"></span></h2>
 <label for="notes">Paste notes, one entry per line</label>
 <textarea id="notes" rows="4" maxlength="32000" placeholder="Mar 12 — Three launches in one week. Felt drained."></textarea>
-<div class="line"><button id="add">Add notes</button><label class="upload">Import file<input id="file" type="file" accept=".csv,.txt,.md,.ics,.tsv" aria-label="Import file"></label></div>
-<p class="hint">TXT, MD, CSV, TSV or ICS · 32 KB per file<br>Up to 150 entries and 32,000 characters total.</p>
+<div class="line"><button id="add">Add notes</button><label class="upload">Import file<input id="file" type="file" accept=".csv,.txt,.md,.ics,.tsv,.text,.log" aria-label="Import file"></label></div>
+<p class="hint">Journals, retros (dated headings), CSV/TSV with a header row or ICS · 32 KB per file<br>Up to 150 entries and 32,000 characters total.</p>
 <div id="sources"></div>
 <p class="hint">Private entries inform your analysis and plan. They are excluded from the shareable story.</p>
 <label for="mode">Analysis engine</label>

@@ -11,17 +11,23 @@ PromptWars Raipur warm-up. [Open the app](https://umashankar21.github.io/promptw
 
 ## How it works
 
-The user supplies a personal or team journal. core.mjs assigns the prompt a specific job for each stage. The model interprets the timeline, identifies patterns and gaps, reconsiders challenges and proposes measurable experiments. IDs are checked against the input and repeated citations count once. This checks provenance, not factual entailment. Verify the meaning yourself. ai.mjs uses fresh sessions and a stable Flash model discovered from Google's API. app.mjs renders plain text and invalidates results on evidence changes.
+1. **Import** · data.mjs parses journals and retrospectives (dated headings apply to the lines below), quote-aware CSV/TSV with header mapping (date, category, note columns), and ICS calendars (folded lines, descriptions, recurring events flagged). Exact duplicates are skipped and reported.
+2. **Deterministic facts first** · Each entry gets a normalized date (ISO, `06 Jan 2026`, `Jan 6, 2026`, `13/04/2026`; ambiguous numeric dates read day-first and flagged), a category and a keyword tone score. A year profile counts entries per month, empty months, tone shifts, undated entries and mixed years. The **Year at a glance** timeline shows this before any AI call; selecting a month filters the evidence.
+3. **AI interprets** · core.mjs sends the computed facts plus dated records and asks for typed items (pattern, turning point, blind spot, conflict, answer, experiment, story) with supporting ids, counter-evidence ids, an uncertainty note and up to three follow-up questions. Gemini receives a `responseSchema`; on-device models receive a `responseConstraint`.
+4. **Verify** · Every cited id must exist in the records the model was given. A reply that fails gets one automatic repair attempt with the exact reason, then a recoverable error card (retry or switch to your AI chat). Repeated citations count once; fewer than two sources downgrades to limited evidence. This checks provenance, not factual entailment. Open **Show evidence** to read the quoted entries.
+5. **Ask, challenge, plan, share** · Challenge any insight to pre-fill a correction. The last three questions and answers travel forward as context for follow-ups and the plan. The story starts fresh from public entries only and passes a local leak check for words unique to private entries, emails and phone numbers.
+
+The guided example is prewritten and always labelled as such. Live analysis never falls back to it.
 
 ## Privacy and assumptions
 
 Private means excluded from story generation. Other Gemini requests send included evidence to Google, including private notes. Use on-device mode for offline analysis. The app uses no database or analytics. Browser keys are visible to the browser user, so never use a shared production credential. Google quotas and fees may apply. Use only records you are authorized to process.
 
-Assumes one year per batch, at most 150 entries and 32,000 characters. Simple CSV rows are treated as text. Calendar import extracts event starts and summaries without expanding recurrence. Sparse data can distort comparisons. Model access varies by browser and region.
+Assumes one year per batch, at most 150 entries and 32,000 characters. CSV files need a header row; other text is read line by line. Calendar import reads event starts, summaries and descriptions without expanding recurrence. Keyword tone is a word count, not sentiment analysis. Sparse data can distort comparisons. Model access varies by browser and region.
 
 ## Development
 
-No dependencies or build. Run **python3 -m http.server 8000** and open http://localhost:8000. Run **node --test test.mjs** for parsing, privacy and citation checks. Deploy the repository root on main with GitHub Pages.
+No dependencies or build. Run **python3 -m http.server 8000** and open http://localhost:8000. Run **node --test test.mjs** for parsing, statistics, citation, privacy, mocked Gemini and notebook tests. Run **node e2e.mjs** for the browser journey in headless Chrome (sample, month filter, evidence, manual AI chat, challenge, story privacy, import, error recovery, keyboard, notebook and 375 px layout). Set CHROME to the browser path if needed. Deploy the repository root on main with GitHub Pages.
 
 ## Notebook and UI
 

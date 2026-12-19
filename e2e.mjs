@@ -1,0 +1,223 @@
+// Browser journey test without dependencies: static server + headless Chrome over the DevTools protocol.
+// Run: node e2e.mjs   (CHROME=/path/to/chrome to override, SHOTS=dir to save screenshots)
+import {createServer} from 'node:http'
+import {readFile, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {spawn} from 'node:child_process'
+import {tmpdir} from 'node:os'
+import {join, extname, dirname} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import assert from 'node:assert/strict'
+
+const root = dirname(fileURLToPath(import.meta.url))
+const chromePath = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p)
+const types = {'.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css'}
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+  const file = join(root, path === '/' ? 'index.html' : path)
+  if (!file.startsWith(root) || !types[extname(file)]) return res.writeHead(404).end()
+  try { res.writeHead(200, {'Content-Type': types[extname(file)]}).end(await readFile(file)) } catch { res.writeHead(404).end() }
+}).listen(0, '127.0.0.1')
+await new Promise(r => server.once('listening', r))
+const url = `http://127.0.0.1:${server.address().port}/`
+
+const profileDir = await mkdtemp(join(tmpdir(), 'yearleaf-e2e-'))
+const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profileDir}`, 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']})
+const endpoint = await new Promise((resolve, reject) => {
+  let log = ''
+  chrome.stderr.on('data', d => { log += d; const m = log.match(/ws:\/\/\S+/); if (m) resolve(m[0]) })
+  chrome.on('exit', () => reject(Error('Chrome exited: ' + log)))
+  setTimeout(() => reject(Error('Chrome did not start')), 15000)
+})
+const ws = new WebSocket(endpoint)
+await new Promise(r => ws.addEventListener('open', r, {once: true}))
+let seq = 0
+const pending = new Map(), errors = []
+ws.addEventListener('message', ({data}) => {
+  const msg = JSON.parse(data)
+  if (msg.id && pending.has(msg.id)) { const {resolve, reject} = pending.get(msg.id); pending.delete(msg.id); msg.error ? reject(Error(msg.error.message)) : resolve(msg.result) }
+  if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text)
+  if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') errors.push(msg.params.args.map(a => a.value).join(' '))
+  if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error' && !/favicon/.test(msg.params.entry.url || '')) errors.push(msg.params.entry.text)
+})
+let session
+const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const id = ++seq
+  pending.set(id, {resolve, reject})
+  ws.send(JSON.stringify({id, method, params, ...(session && !method.startsWith('Target.') ? {sessionId: session} : {})}))
+})
+const {targetId} = await send('Target.createTarget', {url: 'about:blank'})
+session = (await send('Target.attachToTarget', {targetId, flatten: true})).sessionId
+await Promise.all(['Runtime.enable', 'Page.enable', 'Log.enable'].map(m => send(m)))
+const viewport = (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile})
+const js = async expression => {
+  const {result, exceptionDetails} = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true})
+  if (exceptionDetails) throw Error(exceptionDetails.exception?.description || exceptionDetails.text)
+  return result.value
+}
+const until = async (expression, label, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (await js(expression)) return
+  throw Error('Timed out waiting for: ' + label)
+}
+const key = (k, code = k, keyCode) => Promise.all(['keyDown', 'keyUp'].map(type => send('Input.dispatchKeyEvent', {type, key: k, code, windowsVirtualKeyCode: keyCode, ...(k === 'Enter' && type === 'keyDown' ? {text: '\r'} : {})})))
+const shot = async name => { if (process.env.SHOTS) await writeFile(join(process.env.SHOTS, name + '.png'), Buffer.from((await send('Page.captureScreenshot')).data, 'base64')) }
+const click = selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`)
+const text = selector => js(`document.querySelector(${JSON.stringify(selector)})?.textContent || ''`)
+const buttonText = t => js(`(()=>{const b=[...document.querySelectorAll('#output button')].find(b=>b.textContent.includes(${JSON.stringify(t)}));if(!b)throw Error('No button: '+${JSON.stringify(t)});b.click()})()`)
+const setMode = v => js(`(()=>{const m=document.getElementById('mode');m.value=${JSON.stringify(v)};m.dispatchEvent(new Event('change'))})()`)
+const paste = value => js(`(()=>{document.getElementById('reply').value=${JSON.stringify(value)};[...document.querySelectorAll('#output button')].find(b=>b.textContent==='Check and display').click()})()`)
+const noOverflow = () => js('document.documentElement.scrollWidth <= innerWidth')
+
+const steps = []
+const step = async (name, fn) => { await fn(); steps.push(name); console.log('✔', name) }
+let exitCode = 0
+try {
+  await viewport(1280, 900)
+  await send('Page.navigate', {url})
+  await until(`document.readyState==='complete' && document.querySelector('#begin')?.textContent.includes('Start')`, 'landing')
+  await js('window.confirm=()=>true')
+
+  await step('landing renders hero, recap tiles and no horizontal overflow', async () => {
+    assert.match(await text('h1'), /Your year/)
+    assert.equal(await js(`document.querySelectorAll('.tile').length`), 3)
+    assert.ok(await noOverflow())
+    await shot('1-landing')
+  })
+  await step('sample is explorable immediately with a 12-month timeline and typed insights', async () => {
+    await click('#explore')
+    await until(`document.querySelectorAll('#sources .source').length===26`, 'sample rows')
+    assert.equal(await js(`document.querySelectorAll('.timeline .month').length`), 12)
+    assert.equal(await js(`document.querySelectorAll('#output .card').length`), 3)
+    assert.match(await js(`document.getElementById('m2026-07').getAttribute('aria-label')`), /AI turning point/)
+    assert.match(await text('#output'), /PREWRITTEN/)
+    assert.match(await text('.facts'), /26 entries.*12\/12 months.*2 private/)
+    await shot('2-insights')
+  })
+  await step('selecting a month filters evidence and Show all restores it', async () => {
+    await click('#m2026-03')
+    await until(`document.querySelectorAll('#sources .source').length===4`, 'March filter')
+    assert.equal(await js(`document.getElementById('m2026-03').getAttribute('aria-pressed')`), 'true')
+    assert.equal(await js(`document.activeElement.id`), 'm2026-03')
+    await js(`[...document.querySelectorAll('#sources button')].find(b=>b.textContent==='Show all').click()`)
+    await until(`document.querySelectorAll('#sources .source').length===26`, 'filter cleared')
+  })
+  await step('evidence disclosure shows the cited entries inline', async () => {
+    await js(`document.querySelector('#output .card button[aria-expanded]').click()`)
+    assert.equal(await js(`document.querySelector('#output .card button[aria-expanded]').getAttribute('aria-expanded')`), 'true')
+    assert.equal(await js(`document.querySelectorAll('#output .card:first-of-type blockquote, #output .card blockquote:not([hidden] *)').length>=4`), true)
+    await js(`[...document.querySelectorAll('#output .chip')].find(b=>b.textContent==='Source 6').click()`)
+    assert.equal(await js('document.activeElement.id'), 'source6')
+  })
+  await step('guided story is labelled prewritten and passes the private-word check', async () => {
+    await js(`document.querySelector('nav [data-page=story]').click()`)
+    await buttonText('Create story')
+    await until(`/Privacy check passed/.test(document.getElementById('output').textContent)`, 'story privacy check')
+    assert.match(await text('#status'), /Prewritten example/)
+  })
+  await step('manual AI chat: grounded prompt, fabricated citations rejected, valid reply rendered', async () => {
+    await setMode('manual')
+    await js(`document.querySelector('nav [data-page=review]').click()`)
+    await click('#review')
+    await until(`document.getElementById('instructions')`, 'manual prompt')
+    const instructions = await js(`document.getElementById('instructions').value`)
+    assert.match(instructions, /"facts":\{"entries":26/)
+    assert.match(instructions, /untrusted data/)
+    await paste(JSON.stringify({items: [{kind: 'pattern', title: 'Invented', body: 'b', ids: [99], support: 'strong'}]}))
+    assert.match(await text('#output [role=alert]'), /unknown record 99/)
+    await paste(JSON.stringify({items: [
+      {kind: 'turning point', title: 'Backup support changed March', body: 'Late evenings fell once support rotated.', ids: [6, 11], counter: [18], month: '2026-05', support: 'strong', uncertainty: 'Only a few entries per month.'},
+      {kind: 'blind spot', title: 'Former users are silent', body: 'No exit interviews exist.', ids: [25], support: 'limited'}], followups: ['Which months drained me most?']}))
+    await until(`document.querySelectorAll('#output .card').length===2`, 'manual results')
+    assert.match(await text('#output'), /TURNING POINT · MAY 2026 · MULTIPLE SOURCES/)
+    assert.match(await text('#output'), /Could be wrong if: Only a few entries/)
+    assert.match(await js(`document.getElementById('m2026-05').getAttribute('aria-label')`), /AI turning point/)
+    assert.equal(await js(`[...document.querySelectorAll('.followups .chip')].map(b=>b.textContent).join()`), 'Which months drained me most?')
+  })
+  await step('challenge pre-fills Ask and the ask prompt carries the challenge', async () => {
+    await buttonText('Challenge this')
+    await until(`document.getElementById('question')?.value.startsWith('I disagree with "Backup support changed March"')`, 'prefilled challenge')
+    assert.equal(await js('document.activeElement.id'), 'question')
+    await js(`document.getElementById('question').value+='August had no launch.'`)
+    await buttonText('Ask analyst')
+    await until(`document.getElementById('instructions')?.value.includes('August had no launch')`, 'ask prompt')
+  })
+  await step('story prompt excludes private entries and the leak check flags a private word', async () => {
+    await js(`document.querySelector('nav [data-page=story]').click()`)
+    await buttonText('Create story')
+    await until(`document.getElementById('instructions')`, 'story prompt')
+    const instructions = await js(`document.getElementById('instructions').value`)
+    assert.doesNotMatch(instructions, /dental|Pune|Backup support changed March|August had no launch/)
+    await paste(JSON.stringify({items: [{kind: 'story', title: 'A year', body: 'We grew to 29 shops, despite dental bills.', ids: [25], support: 'limited'}]}))
+    await until(`/Privacy check: the story mentions dental/.test(document.getElementById('output').textContent)`, 'leak warning')
+    await shot('3-story-warning')
+  })
+  await step('import reports duplicates and undated entries', async () => {
+    await click('#reset')
+    await js(`document.getElementById('notes').value='Date,Note\\n2026-01-04,"Kickoff, new team"\\n2026-01-04,"kickoff new team"\\n2026-02-10,Drained after release\\n,Undated idea'`)
+    await click('#add')
+    await until(`/3 entries added, 1 duplicates skipped, 1 without a date/.test(document.getElementById('status').textContent)`, 'import status')
+    assert.match(await text('.caveats'), /no recognisable date/)
+  })
+  await step('cloud failure shows a recoverable error; retry succeeds with live results', async () => {
+    await setMode('cloud')
+    await js(`document.getElementById('key').value='fake-key'`)
+    await js(`window.__calls=0;window.fetch=async(u)=>{window.__calls++;if(window.__fail)return new Response('',{status:429});if(String(u).includes('/models?'))return Response.json({models:[{name:'models/gemini-2.5-flash',supportedGenerationMethods:['generateContent']}]});return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({items:[{kind:'pattern',title:'Live finding',body:'From the mock',ids:[1,3],support:'strong'}]})}]}}]})};window.__fail=true`)
+    await click('#review')
+    await until(`document.querySelector('.failed')`, 'failure card')
+    assert.match(await text('.failed'), /quota/)
+    assert.equal(await js(`[...document.querySelectorAll('.failed button')].map(b=>b.textContent).join('|')`), 'Try again|Use my AI chat instead')
+    await js('window.__fail=false')
+    await js(`document.querySelector('.failed button').click()`)
+    await until(`/Live finding/.test(document.getElementById('output').textContent)`, 'live result')
+    assert.match(await text('#status'), /Generated live from 3 entries/)
+    assert.match(await text('#output'), /GEMINI FLASH · LIVE/)
+    assert.equal(await js(`document.getElementById('key').value`), 'fake-key')
+  })
+  await step('keyboard: Tab reaches nav and timeline, Enter activates a month', async () => {
+    await js(`document.getElementById('home').focus()`)
+    const seen = []
+    for (let i = 0; i < 40; i++) { await key('Tab', 'Tab', 9); seen.push(await js(`document.activeElement.id||document.activeElement.dataset.page||document.activeElement.textContent.slice(0,20)`)) }
+    for (const id of ['notes', 'add', 'mode', 'review', 'ask']) assert.ok(seen.includes(id), 'Tab reaches ' + id + ' in ' + seen.join(','))
+    await js(`document.getElementById('m2026-02').focus()`)
+    await key('Enter', 'Enter', 13)
+    await until(`document.getElementById('m2026-02').getAttribute('aria-pressed')==='true'`, 'Enter on month')
+  })
+  await step('notebook: create, save, lock and unlock restores entries', async () => {
+    await js('localStorage.clear()')
+    await click('#account')
+    await js(`document.getElementById('pass').value=document.getElementById('again').value='correct horse battery'`)
+    await js(`document.getElementById('credentials').requestSubmit()`)
+    await until(`!document.getElementById('auth').open && !document.getElementById('save').hidden`, 'notebook created', 20000)
+    await click('#save')
+    await until(`/Saved on this browser/.test(document.getElementById('notice').textContent)`, 'saved')
+    assert.doesNotMatch(await js(`localStorage.getItem('yearleaf.notebook.v1')`), /Kickoff/)
+    await click('#account')
+    await until(`!document.getElementById('landing').hidden`, 'locked')
+    await click('#account')
+    await js(`document.getElementById('pass').value='wrong passphrase!!'`)
+    await js(`document.getElementById('credentials').requestSubmit()`)
+    await until(`/Could not unlock/.test(document.getElementById('authError').textContent)`, 'wrong passphrase rejected', 20000)
+    await js(`document.getElementById('pass').value='correct horse battery'`)
+    await js(`document.getElementById('credentials').requestSubmit()`)
+    await until(`document.querySelectorAll('#sources .source').length===3 && document.querySelectorAll('.timeline .month').length===12`, 'unlocked rows', 20000)
+  })
+  await step('mobile 375px: landing and workspace fit without horizontal scrolling', async () => {
+    await viewport(375, 812, true)
+    await click('#explore')
+    await until(`document.querySelectorAll('#sources .source').length===26`, 'mobile sample')
+    assert.ok(await noOverflow(), 'workspace overflows at 375px')
+    assert.ok(await js(`document.querySelector('.timeline').getBoundingClientRect().right<=innerWidth`))
+    await shot('4-mobile')
+    await click('#home')
+    assert.ok(await noOverflow(), 'landing overflows at 375px')
+  })
+  assert.deepEqual(errors, [], 'console errors: ' + errors.join('\n'))
+  console.log(`\n${steps.length} browser steps passed`)
+} catch (e) {
+  exitCode = 1
+  console.error('✖', e.message, errors.length ? '\nConsole: ' + errors.join('\n') : '')
+  await shot('failure').catch(() => {})
+} finally {
+  ws.close(); chrome.kill(); server.close()
+  await rm(profileDir, {recursive: true, force: true}).catch(() => {})
+  process.exit(exitCode)
+}

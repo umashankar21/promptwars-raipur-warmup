@@ -1,10 +1,11 @@
-import {parse,eligible,prompt,validate} from './core.mjs'
-import {generate} from './ai.mjs'
-import {example,notes,privateIds} from './example.mjs?v=26'
+import {parse,eligible,prompt,check,LIMITS} from './core.mjs?v=32'
+import {annotate,profile,leaks} from './data.mjs?v=32'
+import {generate} from './ai.mjs?v=32'
+import {example,notes,privateIds} from './example.mjs?v=32'
 const $=id=>document.getElementById(id)
 const out=$('output'), mode=$('mode')
 mode.value='manual'
-let rows=[], page='review', results={}, active, sequence=0, guided=false
+let rows=[], page='review', results={}, active, sequence=0, guided=false, focusMonth=null, failure=null
 function node(parent,tag,text,cls=''){
  const el=document.createElement(tag)
  el.textContent=text
@@ -14,6 +15,7 @@ function node(parent,tag,text,cls=''){
 }
 function button(parent,text,action,cls){
  const b=node(parent,'button',text,cls)
+ b.type='button'
  b.onclick=action
  return b
 }
@@ -22,40 +24,56 @@ function stop(){
  active?.abort()
  active=null
  $('cancel').hidden=true
+ out.removeAttribute('aria-busy')
 }
 function change(){
  stop()
  guided=false
+ failure=null
  if(mode.value==='sample')mode.value='manual'
  results={}
  status('Evidence or engine changed. Generate a fresh review.')
  render()
 }
+const byId=id=>rows.find(r=>r.id===id)
+const label=r=>'#'+r.id+(r.date?' · '+r.date:r.month?' · '+r.month:'')
 function sources(){
  $('count').textContent=rows.length || ''
  $('sources').replaceChildren()
- for(const row of rows){
-  const box=node($('sources'),'div','#'+row.id+' · '+row.text,'source')
+ const shown=focusMonth?rows.filter(r=>r.month===focusMonth):rows
+ if(focusMonth){
+  const bar=node($('sources'),'div','','line filter')
+  node(bar,'span',shown.length+' from '+new Date(focusMonth+'-01T00:00').toLocaleString('en',{month:'long',year:'numeric'}))
+  button(bar,'Show all',()=>{focusMonth=null;render();$('notes').focus()},'chip')
+ }
+ for(const row of shown){
+  const box=node($('sources'),'div','','source'+(row.private?' private':''))
   box.tabIndex=-1
   box.id='source'+row.id
+  node(box,'small',label(row)+(row.category?' · '+row.category:'')+(row.ambiguous?' · day-first':''))
+  node(box,'p',row.text)
   const line=node(box,'div','','line')
-  const label=node(line,'label',' Private')
+  const tag=node(line,'label',' Private')
   const check=document.createElement('input')
   check.type='checkbox'
   check.checked=row.private
   check.setAttribute('aria-label','Private entry '+row.id)
-  label.prepend(check)
-  check.onchange=()=>{row.private=check.checked;change();$('source'+row.id).querySelector('input').focus()}
+  tag.prepend(check)
+  check.onchange=()=>{row.private=check.checked;change();$('source'+row.id)?.querySelector('input').focus()}
   button(line,'Remove',()=>{rows=rows.filter(r=>r!==row);change();$('notes').focus()}).setAttribute('aria-label','Remove entry '+row.id)
  }
 }
 function add(text){
  const values=parse(text)
  const current=guided?[]:rows
- if(current.length+values.length>150 || [...current.map(r=>r.text),...values].join('').length>32000) throw Error('Too much material. Use a smaller batch.')
- rows=current.concat(values.map(text=>({text,id:++sequence,private:false})))
+ const {fresh,duplicates}=annotate(values,current)
+ if(current.length+fresh.length>LIMITS.entries || [...current,...fresh].map(r=>r.text).join('').length>LIMITS.chars) throw Error('Too much material. Use a smaller batch: up to 150 entries and 32,000 characters.')
+ if(!fresh.length)throw Error('All '+duplicates.length+' entries were already added.')
+ rows=current.concat(fresh.map(r=>({...r,id:++sequence,private:false})))
+ focusMonth=null
  change()
- status('Entries added. Check privacy before analysis.')
+ const undated=fresh.filter(r=>!r.month).length
+ status(fresh.length+' entries added'+(duplicates.length?', '+duplicates.length+' duplicates skipped':'')+(undated?', '+undated+' without a date':'')+'. Check privacy before analysis.')
 }
 $('add').onclick=()=>{try{add($('notes').value);$('notes').value=''}catch(e){status(e.message)}}
 $('file').onchange=async e=>{
@@ -63,29 +81,34 @@ $('file').onchange=async e=>{
  e.target.value=''
  if(!file)return
  try{
-  if(file.size>32000)throw Error('Choose a file under 32 KB.')
+  if(file.size>LIMITS.chars)throw Error('Choose a file under 32 KB.')
   add(await file.text())
  }catch(e){status(e.message)}
+}
+function sample(){
+ return annotate(notes).fresh.map((r,i)=>({...r,id:i+1,private:privateIds.includes(i+1)}))
 }
 $('demo').onclick=()=>{
  if(rows.length&&!guided&&!confirm('Replace your evidence with fictional examples?'))return
  stop()
  sequence=notes.length
- rows=notes.map((text,i)=>({text,id:i+1,private:privateIds.includes(i+1)}))
+ rows=sample()
  guided=true
+ failure=null
+ focusMonth=null
  mode.value='sample'
  $('key').value=''
  results={review:example.review}
  status('Guided example · prewritten, no AI request.')
  show('review')
 }
-$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;mode.value='manual';$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
+$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;failure=null;focusMonth=null;mode.value='manual';$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
 mode.onchange=()=>{
  if(mode.value==='sample'){mode.value='manual';change();$('demo').click();return}
  if(mode.value!=='cloud')$('key').value=''
  change()
 }
-$('cancel').onclick=()=>{stop();status('Cancelled.')}
+$('cancel').onclick=()=>{stop();status('Cancelled. Your evidence is unchanged.');render()}
 $('review').onclick=()=>run('review')
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.page))
 function show(next){
@@ -94,16 +117,28 @@ function show(next){
  render()
  if(matchMedia('(max-width:800px)').matches && rows.length)$('status').scrollIntoView({block:'center'})
 }
+const previousFor=task=>task==='plan'?[...(results.review||[]),...(results.ask||[])]:results.review
+function accept(task,reply,question){
+ if(task==='review')results={}
+ results[task]=reply.items
+ results.followups={...results.followups,[task]:reply.followups||[]}
+ if(task==='ask'){
+  results.question=question
+  results.thread=[...(results.thread||[]),{question,answer:reply.items.map(i=>i.title+': '+i.body).join(' ')}].slice(-3)
+  results.plan=null
+ }
+}
 async function run(task,question=''){
  if(!rows.length)return status('Add entries or load the example first.')
  const input=eligible(rows,task)
  if(!input.length)return status('All entries are private. No story can be created.')
  if(task==='ask'&&!question.trim())return status('Enter a question or correction.')
+ failure=null
  if(mode.value==='manual'){
    stop()
    show(task)
-   const instructions=prompt(input,task,question,results.ask||results.review)
-   const panel=node(out,'section','','card')
+   const instructions=prompt(input,task,question,previousFor(task),results.thread)
+   const panel=node(out,'section','','card manual')
    node(panel,'h3','Use your AI chat')
    node(panel,'p','Review this prompt before sharing. '+(task==='story'?'Start a new temporary chat without earlier context. Only public records are included.':'Includes private entries. Send only if you consent to sharing with your provider.'))
    node(panel,'label','1. Copy into a fresh AI conversation').htmlFor='instructions'
@@ -116,87 +151,183 @@ async function run(task,question=''){
    node(panel,'label','2. Paste the complete JSON reply').htmlFor='reply'
    const reply=node(panel,'textarea','')
    reply.id='reply';reply.rows=5;reply.maxLength=24000
-   const feedback=node(panel,'p','')
+   const feedback=node(panel,'p','','error')
    feedback.setAttribute('role','alert')
    button(panel,'Check and display',()=>{
      try{
-       const items=validate(reply.value,input)
-       if(task==='review')results={}
-       results[task]=items
-       if(task==='ask'){results.question=question;results.plan=null}
-       status('Imported from your chat. Check each cited source.')
+       accept(task,check(reply.value,input),question)
+       status('Imported from your chat. Every citation matched a supplied entry. Check what each source says.')
        show(task)
-     }catch{feedback.textContent='Invalid JSON or unknown source. Ask the chat to return the requested JSON with only the supplied IDs.'}
+     }catch(e){feedback.textContent=e.message+' Ask the chat to return the requested JSON with only the supplied IDs.'}
    },'primary')
    source.focus()
    return
  }
  const key=mode.value==='cloud'?$('key').value.trim():''
- if(mode.value==='cloud'&&!key)return status('Enter your Gemini API key.')
+ if(mode.value==='cloud'&&!key){status('Enter your Gemini API key.');return $('key').focus()}
  stop()
  const request=active=new AbortController()
  const timer=setTimeout(()=>request.abort(),60000)
+ const engine=guided?'the prewritten example':mode.value==='cloud'?'Gemini Flash':'on-device AI'
+ show(task)
  $('cancel').hidden=false
- status('Reading '+input.length+' entries…')
+ out.setAttribute('aria-busy','true')
+ node(out,'div','Reading '+input.length+' entries with '+engine+'…','card loading')
+ status('Analyzing '+input.length+' entries…')
  try{
-  const items=guided?example[task]:await generate(input,task,question,results.ask||results.review,key,request.signal)
+  const reply=guided?{items:example[task],followups:[]}:await generate(input,task,question,previousFor(task),key,request.signal,results.thread)
   if(active!==request)return
-  if(task==='review')results={}
-  results[task]=items
-  if(task==='ask'){results.question=question;results.plan=null}
-  status(guided?'Prewritten example · choose an AI engine for live analysis.':'Generated from '+input.length+' entries. Check the cited sources.')
+  accept(task,reply,question)
+  status(guided?'Prewritten example · choose an AI engine for live analysis.':'Generated live from '+input.length+' entries'+(reply.repaired?' after one automatic citation repair':'')+'. Check the cited sources.')
+  stop()
   show(task)
  }catch(e){
-  if(active===request)status(request.signal.aborted?'Timed out. Try fewer entries.':e.message)
- }finally{clearTimeout(timer);if(active===request)stop()}
+  if(active!==request)return
+  failure={task,question,message:request.signal.aborted?'Timed out after 60 seconds. Try fewer entries.':e.message}
+  stop()
+  status('Analysis failed. Your evidence is unchanged.')
+  show(task)
+ }finally{clearTimeout(timer)}
 }
+function timeline(){
+ const p=profile(rows)
+ const wrap=node(out,'section','','overview')
+ const facts=node(wrap,'p','','facts')
+ for(const [value,text] of [[p.total,'entries'],[p.covered+'/12','months'],[p.private,'private'],[p.busiest?p.busiest.month:'—','busiest']]){
+  const f=node(facts,'span','')
+  node(f,'strong',String(value))
+  f.append(' '+text)
+ }
+ if(p.year){
+  const turns=new Set((results.review||[]).filter(i=>i.kind==='turning point'&&i.month).map(i=>i.month))
+  const max=Math.max(1,...p.months.map(m=>m.count))
+  const chart=node(wrap,'div','','timeline')
+  chart.setAttribute('role','group')
+  chart.setAttribute('aria-label','Entries per month in '+p.year+'. Select a month to filter evidence.')
+  for(const m of p.months){
+   const b=button(chart,'',()=>{focusMonth=focusMonth===m.key?null:m.key;render();if(focusMonth)status('Evidence filtered to '+m.name+'.');$('m'+m.key)?.focus()},'month '+m.mood+(focusMonth===m.key?' on':''))
+   b.id='m'+m.key
+   b.disabled=!m.count
+   b.setAttribute('aria-pressed',String(focusMonth===m.key))
+   b.setAttribute('aria-label',m.name+': '+m.count+' entries'+(m.count?', '+m.mood+' keyword tone':'')+(m.private?', '+m.private+' private':'')+(turns.has(m.key)?', AI turning point':''))
+   if(turns.has(m.key))node(b,'i','','turn')
+   const bar=node(b,'span','','bar')
+   bar.style.height=Math.round(m.count/max*85)+'%'
+   node(b,'span',m.name[0],'name').setAttribute('aria-hidden','true')
+  }
+  node(wrap,'p','Bar height = entries. Colour = keyword tone: strained, mixed or positive. A word count, not a feeling. ◆ = AI turning point.','hint')
+ }
+ const cats=Object.entries(p.categories).sort((a,b)=>b[1]-a[1]).slice(0,6)
+ if(cats.length>1)node(wrap,'p',cats.map(([k,v])=>k+' '+v).join(' · '),'hint')
+ if(p.warnings.length){
+  const list=node(wrap,'ul','','caveats')
+  for(const w of p.warnings)node(list,'li',w)
+ }
+}
+function evidence(card,item){
+ const all=[...item.ids,...(item.counter||[])]
+ if(!all.length){node(card,'p','No entry supports this directly. Treat it as a gap to check.','hint');return}
+ const line=node(card,'div','','line')
+ for(const id of item.ids)button(line,'Source '+id,()=>{focusMonth=null;sources();$('source'+id)?.focus()},'chip').setAttribute('aria-label','Go to source '+id)
+ const toggle=button(line,'Show evidence ('+all.length+')',()=>{
+  const open=toggle.getAttribute('aria-expanded')!=='true'
+  toggle.setAttribute('aria-expanded',String(open))
+  toggle.textContent=(open?'Hide':'Show')+' evidence ('+all.length+')'
+  quotes.hidden=!open
+ },'ghost')
+ toggle.setAttribute('aria-expanded','false')
+ const quotes=node(card,'div','','quotes')
+ quotes.hidden=true
+ quotes.id='q'+Math.random().toString(36).slice(2)
+ toggle.setAttribute('aria-controls',quotes.id)
+ for(const id of all){
+  const r=byId(id)
+  if(!r)continue
+  const q=node(quotes,'blockquote','',item.counter?.includes(id)?'counter':'')
+  node(q,'small',(item.counter?.includes(id)?'COMPLICATES · ':'SUPPORTS · ')+label(r)+(r.private?' · private':''))
+  node(q,'p',r.text)
+ }
+}
+function askBox(prefill=''){
+ const label=node(out,'label','Ask a question or correct an assumption')
+ label.htmlFor='question'
+ const q=node(out,'textarea','')
+ q.id='question';q.maxLength=800;q.placeholder='Which months drained me most, and why?';q.value=prefill
+ q.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))run('ask',q.value)}
+ button(out,'Ask analyst',()=>run('ask',q.value),'primary')
+ return q
+}
+let pendingQuestion=''
 function render(){
  sessionLabel()
  sources()
  $('cloud').hidden=mode.value!=='cloud'
- $('engine').textContent=guided?'Prewritten walkthrough. Editing a source exits example mode.':mode.value==='manual'?'Copy a prepared prompt into your AI chat, then paste the response back.':mode.value==='local'?'Requires a browser with an installed Prompt API model. No upload.':''
+ $('engine').textContent=guided?'Prewritten walkthrough. Editing a source exits example mode.':mode.value==='manual'?'Copy a prepared prompt into your AI chat, then paste the response back.':mode.value==='local'?'Requires a browser with an installed Prompt API model. No upload.':'Live analysis with Gemini Flash using your key.'
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',String(page===b.dataset.page)))
+ if(out.getAttribute('aria-busy'))return
  out.replaceChildren()
  if(!rows.length){
   const box=node(out,'div','','empty')
   node(box,'small','01   /   BEGIN')
   node(box,'h2','Start with a few moments.')
-  node(box,'p','Add dated notes or a calendar export. Open the evidence behind each pattern and question the interpretation.')
+  node(box,'p','Add dated notes, a CSV or a calendar export. Yearleaf counts months, gaps and duplicates first, then the AI interprets them with citations you can open.')
   node(box,'p','Meet a product designer in Raipur building a booking app for repair shops. Explore 26 fictional entries from January to December 2026, including two marked private.','hint')
   button(box,'Explore a sample year →',()=>$('demo').click(),'primary')
   return
  }
- node(out,'small',guided?'GUIDED EXAMPLE · PREWRITTEN':mode.value==='cloud'?'GEMINI FLASH':mode.value==='manual'?'YOUR AI CHAT':'ON-DEVICE AI')
- node(out,'h2',({review:'Your year in focus',ask:'Challenge a conclusion',plan:'Experiments for next year',story:'Your shareable story'})[page])
+ node(out,'small',guided?'GUIDED EXAMPLE · PREWRITTEN':mode.value==='cloud'?'GEMINI FLASH · LIVE':mode.value==='manual'?'YOUR AI CHAT':'ON-DEVICE AI · LIVE')
+ node(out,'h2',({review:'Your year in focus',ask:'Ask & challenge',plan:'Experiments for next year',story:'Your shareable story'})[page])
  if(guided){
-  node(out,'p','Raipur · Product designer · 2026 · 26 fictional records · 2 private','hint')
-  button(out,'Analyze this sample with my AI',()=>{mode.value='manual';change();run('review')})
+  node(out,'p','Raipur · Product designer · 2026 · 26 fictional records · 2 private. These findings are prewritten to show the flow.','hint')
+  button(out,'Analyze this sample live with my AI',()=>{mode.value='manual';change();run('review')})
+ }
+ if(page==='review')timeline()
+ if(failure&&failure.task===page){
+  const box=node(out,'section','','card failed')
+  box.setAttribute('role','alert')
+  node(box,'h3','The analysis did not finish')
+  node(box,'p',failure.message)
+  const line=node(box,'div','','line')
+  const {task,question}=failure
+  button(line,'Try again',()=>run(task,question),'primary')
+  if(mode.value!=='manual')button(line,'Use my AI chat instead',()=>{mode.value='manual';change();run(task,question)})
  }
  if(page==='ask'){
   if(guided)button(out,'Was it launches or missing support cover?',()=>run('ask','Was it launches or missing support cover?'))
-  else{
-   const label=node(out,'label','Ask a question or correct an assumption')
-   label.htmlFor='question'
-   const q=node(out,'textarea','')
-   q.id='question';q.maxLength=800;q.placeholder='Which months drained me most, and why?'
-   button(out,'Ask analyst',()=>run('ask',q.value),'primary')
-  }
-  if(results.question)node(out,'p',results.question)
+  else askBox(pendingQuestion)
+  pendingQuestion=''
+  for(const t of results.thread||[]){if(t.question!==results.question)node(out,'p','Earlier: '+t.question,'hint')}
+  if(results.question)node(out,'p','You asked: '+results.question,'asked')
  }
  if(page==='story')node(out,'p',eligible(rows,page).length+' public entries. Private records and conversation history are excluded. Review the text before sharing.')
  if(page!=='ask'&&!results[page])button(out,({review:'Analyze entries',plan:'Build my plan',story:'Create story'})[page],()=>run(page),'primary')
  for(const item of results[page]||[]){
   const card=node(out,'section','','card')
-  node(card,'small',item.support==='strong'?'MULTIPLE SOURCES':'LIMITED EVIDENCE')
+  node(card,'small',[item.kind&&item.kind.toUpperCase(),item.month&&new Date(item.month+'-01T00:00').toLocaleString('en',{month:'short',year:'numeric'}).toUpperCase(),item.support==='strong'?'MULTIPLE SOURCES':'LIMITED EVIDENCE'].filter(Boolean).join(' · '),item.support)
   node(card,'h3',item.title)
   node(card,'p',item.body)
-  const links=node(card,'div','','line')
-  for(const id of item.ids)button(links,'Source '+id,()=>$('source'+id).focus(),'chip')
+  if(item.uncertainty)node(card,'p','Could be wrong if: '+item.uncertainty,'hint')
+  evidence(card,item)
+  if(page==='review'&&!guided)button(card,'Challenge this',()=>{pendingQuestion='I disagree with "'+item.title+'" because ';show('ask');const q=$('question');q?.focus();q?.setSelectionRange(q.value.length,q.value.length)},'ghost')
+ }
+ const next=results.followups?.[page]||[]
+ if(next.length&&page!=='story'){
+  const box=node(out,'div','','followups')
+  node(box,'small','SUGGESTED QUESTIONS')
+  const line=node(box,'div','','line')
+  for(const q of next)button(line,q,()=>run('ask',q),'chip')
  }
  if(results[page]){
+  const story=page==='story'&&results.story.map(i=>i.title+'\n'+i.body).join('\n\n')
+  if(story){
+   const found=leaks(story,rows)
+   if(found.length){
+    const warn=node(out,'p','Privacy check: the story mentions '+found.join(', ')+', which appears only in private entries or looks like contact details. Edit before sharing.','error')
+    warn.setAttribute('role','alert')
+   }else node(out,'p','Privacy check passed: no words unique to private entries, emails or phone numbers found.','hint')
+  }
   const line=node(out,'div','','line')
-  if(page==='story'){
-   const story=results.story.map(i=>i.title+'\n'+i.body).join('\n\n')
+  if(story){
    button(line,'Copy story',async()=>{try{await navigator.clipboard.writeText(story);status('Story copied.')}catch{status('Clipboard unavailable. Download the text instead.')}},'primary')
    const link=node(line,'a','Download text')
    link.download='my-year.txt'
@@ -207,7 +338,7 @@ function render(){
   }
  }
 }
-import {createBook,openBook,seal} from './vault.mjs'
+import {createBook,openBook,seal} from './vault.mjs?v=32'
 const storageName='yearleaf.notebook.v1'
 let vault=null, snapshot='', stored=''
 function sessionLabel(){
@@ -266,7 +397,7 @@ $('account').onclick=()=>{
    stop()
    vault=null
    snapshot=stored=''
-   rows=[];results={};sequence=0;guided=false
+   rows=[];results={};sequence=0;guided=false;failure=null;focusMonth=null
    $('key').value=$('notes').value=''
    $('notice').textContent=''
    status('')
@@ -305,13 +436,18 @@ $('credentials').onsubmit=async event=>{
    if(!$('auth').open)return
    if(stored){
      stop()
-     rows=opened.book.rows
-     results=opened.book.results
+     const saved=Array.isArray(opened.book.rows)?opened.book.rows:[]
+     // Re-derive dates and categories so notebooks saved by earlier versions gain the timeline.
+     const {fresh}=annotate(saved.map(r=>String(r.text)))
+     rows=saved.map(r=>({...fresh.find(f=>f.text===String(r.text)),text:String(r.text),id:r.id,private:!!r.private}))
+     results=opened.book.results||{}
      sequence=Math.max(0,...rows.map(r=>r.id))
-     $('notes').value=opened.book.draft
+     $('notes').value=opened.book.draft||''
      $('key').value=''
      mode.value='manual'
      guided=false
+     failure=null
+     focusMonth=null
      status('')
    }else{
      const empty={rows:[],results:{},draft:''}
@@ -321,7 +457,7 @@ $('credentials').onsubmit=async event=>{
      stored=encrypted
    }
    vault={key:opened.key,salt:opened.salt}
-   snapshot=JSON.stringify(opened.book||{rows:[],results:{},draft:''})
+   snapshot=stored&&opened.book?current():JSON.stringify({rows:[],results:{},draft:''})
    $('auth').close()
    workspace()
    page='review'
