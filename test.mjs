@@ -422,3 +422,92 @@ test('expense and activity CSVs keep amount, category and date for the analyst',
  assert.ok(p.warnings.some(w=>/no recognisable date/.test(w)),'undated evidence is admitted')
  assert.ok(p.warnings.some(w=>/tentative/.test(w)),'thin evidence is admitted')
 })
+
+import {shareable,mark,restoreRows,restoreDerived,PRIVACY_VERSION} from './privacy.mjs'
+import {failureLog} from './api/analyze.js'
+const privRows=[{id:1,text:'2026-02-01 Shipped the pilot',private:false},{id:2,text:'2026-03-04 Dental appointment in Pune',private:true},{id:3,text:'2026-05-09 Friday design time',private:false}]
+test('notebook round trip keeps private flags, story exclusions and import source',()=>{
+ const saved=JSON.parse(JSON.stringify([{...privRows[0],storyExcluded:true,source:'Calendar',category:'Calendar'},privRows[1],privRows[2]]))
+ const back=restoreRows(saved,annotate)
+ assert.deepEqual(back.map(r=>[r.id,r.private,r.storyExcluded]),[[1,false,true],[2,true,false],[3,false,false]])
+ assert.equal(back[0].source,'Calendar')
+ assert.deepEqual(eligible(back,'story').map(r=>r.id),[3],'an unselected story source stays unselected after unlock')
+ assert.deepEqual(restoreRows([null,{text:'2026-01-01 a',id:9}],annotate).map(r=>r.id),[9])
+})
+test('private-derived context never reaches AI or manual prompts without opt-in',()=>{
+ const review=mark([{kind:'pattern',title:'Health weighed on March',body:'Dental visits',ids:[1,3]}],true)
+ const publicItem={kind:'pattern',title:'Fridays protected design',body:'b',ids:[1,3]}
+ const cites={kind:'blind spot',title:'Missing context',body:'b',ids:[3],counter:[2]}
+ const thread=[{question:'Why March?',answer:'Dental',ids:[1],fromPrivate:true},{question:'Fridays?',answer:'Design',ids:[3]},{question:'Legacy',answer:'no ids'}]
+ assert.deepEqual(shareable([...review,publicItem,cites],privRows,false).map(i=>i.title),['Fridays protected design'])
+ assert.equal(shareable([...review,publicItem,cites],privRows,true).length,3,'opt-in shares everything')
+ assert.deepEqual(shareable(thread,privRows,false).map(t=>t.question),['Fridays?','Legacy'])
+ assert.deepEqual(shareable([{title:'goal',ids:[]},{title:'g2',ids:[2]},{title:'g3',fromPrivate:true}],privRows,false).map(g=>g.title),['goal'])
+ assert.deepEqual(shareable([{title:'withdrawn',ids:[99]}],privRows,false),[],'withdrawn evidence is not context')
+ const p=promptParts(eligible(privRows,'ask',{includePrivate:false}),'ask','Which months drained me?',shareable([...review,publicItem],privRows,false),shareable(thread,privRows,false),{approved:shareable(review,privRows,false)})
+ assert.doesNotMatch(p.user,/Dental|Pune|Health weighed/)
+})
+test('legacy saves with private entries hold back derived context until opt-in; new saves keep their markers',()=>{
+ const book={rows:privRows,results:{review:[{title:'Old finding',body:'b',ids:[1]}],thread:[{question:'q',answer:'a'}],followups:{review:['x']}},approvedInsights:[{title:'Old approved',ids:[3]}],goals:[{title:'Old goal',ids:[]}],boardTiles:[{title:'tile',ids:[1]}],bookChapters:[]}
+ const legacy=restoreDerived(book,privRows)
+ assert.equal(legacy.legacy,true)
+ for (const list of [legacy.results.review,legacy.results.thread,legacy.approvedInsights,legacy.goals,legacy.boardTiles]) assert.deepEqual(shareable(list,privRows,false),[])
+ assert.equal(shareable(legacy.results.review,privRows,true).length,1,'work is preserved and usable with opt-in')
+ assert.deepEqual(legacy.results.followups,{review:['x']})
+ const current=restoreDerived({...book,privacy:PRIVACY_VERSION},privRows)
+ assert.equal(current.legacy,false)
+ assert.equal(shareable(current.results.review,privRows,false).length,1)
+ assert.equal(restoreDerived(book,privRows.map(r=>({...r,private:false}))).legacy,false,'legacy saves without private entries are untouched')
+})
+test('failure logs and responses carry no user text or provider messages',async()=>{
+ const secret='Dental appointment in Pune'
+ const echoing=async url=>url.includes('/models?')
+  ?{ok:true,json:async()=>({models:[{name:'models/gemini-9.0-flash',supportedGenerationMethods:['generateContent']},{name:'models/gemini-8.0-flash',supportedGenerationMethods:['generateContent']}]})}
+  :{ok:false,status:400,json:async()=>({error:{message:'Invalid JSON payload: "'+secret+'"'}})}
+ const logs=[], original=console.error
+ console.error=(...a)=>logs.push(a.join(' '))
+ let res
+ try { res=await POST(post({task:'review',records:[{id:1,text:'2026-03-04 '+secret}]}),{fetcher:echoing,key:'AIzaFictionalKey000'}) }
+ finally { console.error=original }
+ const body=await res.text()
+ assert.equal(res.status,502)
+ assert.equal(logs.length,1)
+ const log=JSON.parse(logs[0])
+ assert.deepEqual(Object.keys(log),['event','task','records','outcome','status','attempts'])
+ assert.deepEqual(log.attempts.map(a=>a.status),[400,400])
+ for (const text of [logs[0],body]) assert.doesNotMatch(text,/Dental|Pune|Invalid JSON payload|AIza/)
+ const sneaky=failureLog({task:'<script>',rows:[1]},{status:'x',trail:[{model:'gemini "Pune"',status:'Dental'}]},false)
+ assert.doesNotMatch(sneaky,/Pune|Dental|script/)
+ const idEcho=fakeGemini([reply([{title:'t',body:'b',ids:[secret]}]),reply([{title:'t',body:'b',ids:[secret]}])])
+ const bad=await POST(post({task:'review',records:[{id:1,text:'2026-03-04 '+secret}]}),{fetcher:idEcho.fetcher,key:'k-echo'})
+ assert.doesNotMatch(await bad.text(),/Dental|Pune/,'a model echoing user text in an id field is not reflected back')
+})
+import {publicError} from './api/analyze.js'
+import {followupsFor} from './privacy.mjs'
+test('the endpoint answers with fixed messages, whatever an exception says',async()=>{
+ const logs=[], original=console.error
+ console.error=(...a)=>logs.push(a.join(' '))
+ try {
+  for (const fetcher of [async()=>{throw Error('FICTIONAL_MARKER')}, async u=>u.includes('/models?')?{ok:true,json:async()=>({models:[{name:'models/gemini-9.0-flash',supportedGenerationMethods:['generateContent']}]})}:(()=>{throw TypeError('FICTIONAL_MARKER network')})()]) {
+   const res=await POST(post({task:'review',records:[{id:1,text:'2026-01-02 FICTIONAL_MARKER note'}]}),{fetcher,key:'k-'+Math.random()})
+   const body=await res.text()
+   assert.equal(res.status,502)
+   assert.doesNotMatch(body,/FICTIONAL_MARKER/)
+   assert.match(JSON.parse(body).error,/^Gemini is busy or unavailable/)
+  }
+ } finally { console.error=original }
+ for (const line of logs) assert.doesNotMatch(line,/FICTIONAL_MARKER/)
+ assert.equal(publicError({status:429}).status,429)
+ assert.match(publicError({status:403,message:'secret'}).message,/misconfigured/)
+ assert.match(publicError({message:'Item 1 cites unknown record 9.'}).message,/could not be verified/)
+ assert.match(publicError({message:'x'},true).message,/timed out/)
+ assert.match(publicError({trail:[{model:'m',status:'timeout'}]}).message,/timed out/)
+})
+test('suggested questions from private input are held back without opt-in',()=>{
+ const results={followups:{review:['Why did the March dental visits matter?'],ask:['What next?']},followupsPrivate:{review:true}}
+ assert.deepEqual(followupsFor(results,'review',false),{list:[],held:true})
+ assert.deepEqual(followupsFor(results,'review',true).list,['Why did the March dental visits matter?'])
+ assert.deepEqual(followupsFor(results,'ask',false).list,['What next?'])
+ const legacy=restoreDerived({results:{followups:{review:['q']}}},privRows)
+ assert.deepEqual(followupsFor(legacy.results,'review',false),{list:[],held:true},'legacy private saves hold suggestions back')
+})

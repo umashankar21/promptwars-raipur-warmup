@@ -1,8 +1,8 @@
 // Yearleaf hosted analysis (Vercel Node.js function, Web Request/Response handlers).
 // Holds GEMINI_API_KEY server-side. Accepts structured records only, never a free-form prompt, so it cannot act as an open Gemini proxy.
-import {generate} from '../ai.mjs?v=47'
-import {annotate} from '../data.mjs?v=47'
-import {LIMITS} from '../core.mjs?v=47'
+import {generate} from '../ai.mjs?v=49'
+import {annotate} from '../data.mjs?v=49'
+import {LIMITS} from '../core.mjs?v=49'
 
 const TASKS = new Set(['review', 'ask', 'plan', 'story', 'wrapped', 'vision', 'book', 'pulse'])
 const DEFAULT_ORIGINS = ['https://umashankar21.github.io']
@@ -10,6 +10,35 @@ const WINDOW = 60_000, PER_MINUTE = 6, PER_HOUR = 40
 const hits = new Map()
 
 const str = (v, max) => typeof v === 'string' && v.length <= max
+// Visitors only ever see one of these fixed messages, never text from an exception, the provider or the model.
+const PUBLIC_ERRORS = {
+  timeout: ['Analysis timed out. Try again, use fewer entries, or use your AI chat.', 504],
+  429: ['Gemini quota reached. Wait a minute, try fewer entries, or use your AI chat.', 429],
+  auth: ['Yearleaf AI is misconfigured right now. Use your own key or your AI chat.', 502],
+  busy: ['Gemini is busy or unavailable. Try again shortly, or use your AI chat.', 502],
+  invalid: ['Gemini’s reply could not be verified against your entries. Try again, or use your AI chat.', 502]
+}
+export function publicError(error, aborted) {
+  const s = error?.status
+  const [message, status] = PUBLIC_ERRORS[aborted || error?.trail?.at?.(-1)?.status === 'timeout' && !Number.isInteger(s) ? 'timeout'
+    : s === 429 ? 429 : s === 401 || s === 403 ? 'auth' : !Number.isInteger(s) && /^(Item \d+ |Reply )/.test(error?.message) ? 'invalid' : 'busy']
+  return {message, status}
+}
+
+// Operator log for a failed analysis: allowlisted metadata only. Never user text, provider messages, prompts or keys.
+export function failureLog(input, error, aborted) {
+  const status = v => Number.isInteger(v) ? v : v === 'timeout' ? 'timeout' : null
+  return JSON.stringify({
+    event: 'analyze_failed',
+    task: TASKS.has(input?.task) ? input.task : 'unknown',
+    records: Array.isArray(input?.rows) ? input.rows.length : 0,
+    outcome: aborted ? 'timeout' : Number.isInteger(error?.status) ? 'upstream' : 'invalid_reply',
+    status: status(error?.status),
+    attempts: (Array.isArray(error?.trail) ? error.trail : []).slice(0, 8).map(a => ({
+      model: /^[a-z0-9][a-z0-9.-]{0,60}$/i.test(a?.model) ? a.model : 'other', status: status(a?.status)}))
+  })
+}
+
 function fail(message, status = 400) { throw Object.assign(Error(message), {status}) }
 
 // Validates and rebuilds the request. Dates, categories and facts are recomputed here, not trusted from the client.
@@ -86,9 +115,8 @@ export async function POST(request, {fetcher = fetch, key = process.env.GEMINI_A
     const out = await generate({...input, engine: 'gemini', key, model: process.env.GEMINI_MODEL, signal: controller.signal, fetcher})
     return reply(out, 200, headers)
   } catch (e) {
-    // Operator log: which models failed and why. No records, questions or key are logged.
-    console.error(JSON.stringify({task: input.task, records: input.rows?.length, error: String(e.message).slice(0, 200), trail: e.trail || []}).replace(/AIza[\w-]+/g, '[key]'))
-    const message = controller.signal.aborted ? 'Analysis timed out. Try fewer entries.' : String(e.message || 'Analysis failed.').replace(/AIza[\w-]+/g, '[key]')
-    return reply({error: message}, /quota/.test(message) ? 429 : 502, headers)
+    console.error(failureLog(input, e, controller.signal.aborted))
+    const {message, status} = publicError(e, controller.signal.aborted)
+    return reply({error: message}, status, headers)
   } finally { clearTimeout(timer) }
 }

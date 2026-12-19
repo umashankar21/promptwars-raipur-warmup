@@ -1,6 +1,6 @@
 // A metaphor for cited moments, never a psychological assessment.
 // All copy and drawing commands in the export are fixed editorial material.
-import {node,button} from './dom.mjs?v=47'
+import {node,button} from './dom.mjs?v=49'
 
 export const tales = [
   {

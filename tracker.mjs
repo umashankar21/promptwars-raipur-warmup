@@ -1,4 +1,4 @@
-import {$, node, button, selectField, status} from './dom.mjs?v=47'
+import {$, node, button, selectField, status} from './dom.mjs?v=49'
 
 // Status and progress stay consistent: 100% means Completed, and reopening a completed goal lowers progress below 100.
 export function setGoalProgress(goal, value) {

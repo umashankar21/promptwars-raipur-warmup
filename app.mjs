@@ -1,19 +1,20 @@
-import {attachYearweave} from './yearweave.mjs?v=47'
-import {setupEcho} from './echo.mjs?v=47'
-import {renderWrapped} from './wrapped.mjs?v=47'
-import {renderVision} from './vision.mjs?v=47'
-import {renderBook} from './book.mjs?v=47'
-import {renderTracker} from './tracker.mjs?v=47'
-import {renderPulse} from './pulse.mjs?v=47'
-import {renderStoryStudio} from './storystudio.mjs?v=47'
-import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=47'
-import {annotate, profile} from './data.mjs?v=47'
-import {generate, clearModelCache} from './ai.mjs?v=47'
-import {example, notes, privateIds} from './example.mjs?v=47'
+import {attachYearweave} from './yearweave.mjs?v=49'
+import {setupEcho} from './echo.mjs?v=49'
+import {renderWrapped} from './wrapped.mjs?v=49'
+import {renderVision} from './vision.mjs?v=49'
+import {renderBook} from './book.mjs?v=49'
+import {renderTracker} from './tracker.mjs?v=49'
+import {renderPulse} from './pulse.mjs?v=49'
+import {renderStoryStudio} from './storystudio.mjs?v=49'
+import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=49'
+import {annotate, profile} from './data.mjs?v=49'
+import {generate, clearModelCache} from './ai.mjs?v=49'
+import {example, notes, privateIds} from './example.mjs?v=49'
 
-import {createBook, openBook, seal} from './vault.mjs?v=47'
+import {createBook, openBook, seal} from './vault.mjs?v=49'
+import {PRIVACY_VERSION, shareable, mark, restoreRows, restoreDerived, followupsFor} from './privacy.mjs?v=49'
 
-import {$, node, button, status} from './dom.mjs?v=47'
+import {$, node, button, status} from './dom.mjs?v=49'
 const morph = attachYearweave($('yearweave'))
 const echo = setupEcho({show, analyze: () => $('review').click(), demo: () => $('demo').click()})
 const out = $('output'), mode = $('mode')
@@ -89,7 +90,7 @@ const label = r => '#' + r.id + (r.date ? ' · ' + r.date : r.month ? ' · ' + r
 const isApproved = item => approvedInsights.some(a => a.title === item.title)
 function toggleApprove(item) {
   if (isApproved(item)) approvedInsights = approvedInsights.filter(a => a.title !== item.title)
-  else approvedInsights = [...approvedInsights, {kind: item.kind || 'pattern', title: item.title, body: item.body, ids: item.ids || []}]
+  else approvedInsights = [...approvedInsights, {kind: item.kind || 'pattern', title: item.title, body: item.body, ids: item.ids || [], ...(item.fromPrivate && {fromPrivate: true})}]
   status(isApproved(item) ? 'Insight approved for Vision Board, Book and Planner.' : 'Insight removed from approved list.')
   render()
 }
@@ -186,7 +187,7 @@ function syncVisionFromItems(items) {
     layout: it.layout || ['hero', 'tall', 'wide', 'compact'][i % 4],
     palette: it.palette || PALETTES[i % PALETTES.length],
     motif: it.motif || MOTIFS[i % MOTIFS.length],
-    photoDataUrl: '', ids: it.ids || [], linkedGoalId: ''
+    photoDataUrl: '', ids: it.ids || [], linkedGoalId: '', ...(it.fromPrivate && {fromPrivate: true})
   }))
 }
 function syncBookFromItems(items) {
@@ -197,6 +198,7 @@ function syncBookFromItems(items) {
       title: found?.title || ({reflection: 'Reflection', lessons: 'Lessons', aspirations: 'Aspirations', priorities: 'Priorities', ahead: 'The Year Ahead'})[ch],
       body: found?.body || '',
       ids: found?.ids || [],
+      ...(found?.fromPrivate && {fromPrivate: true}),
       edited: false
     }
   })
@@ -256,24 +258,30 @@ function show(next) {
   if (rows.length) window.scrollTo(0,0)
   if (page === 'ask' && !results.ask && $('question')) $('question').focus()
 }
-const previousFor = task => ['vision','story'].includes(task) ? [] : task === 'plan' ? [...(results.review || []), ...(results.ask || [])] : results.review
+// Every AI and manual prompt gets context through shareable(): private-derived findings, thread turns,
+// approved insights and goals stay on the device unless the user has opted in to private analysis.
+const consent = () => $('includePrivate').checked
+const usedPrivate = () => consent() && rows.some(r => r.private)
+const previousFor = task => shareable(['vision','story'].includes(task) ? [] : task === 'plan' ? [...(results.review || []), ...(results.ask || [])] : results.review, rows, consent())
+const historyFor = task => shareable(['vision','story'].includes(task) ? [] : results.thread, rows, consent())
 const extraFor = task => task === 'story' ? {} : {
-  approved: approvedInsights,
-  goals: ['plan','vision','book','pulse'].includes(task) ? goals.filter(g => $('includePrivate').checked || g.ids?.every(id => byId(id) && !byId(id).private)).map(g => ({...g,weeklyAction:g.weekly})) : [],
+  approved: shareable(approvedInsights, rows, consent()),
+  goals: ['plan','vision','book','pulse'].includes(task) ? shareable(goals, rows, consent()).map(g => ({...g,weeklyAction:g.weekly})) : [],
   activities: task === 'pulse' ? activities.map(({date}) => ({date,note:''})) : []
 }
 
-function accept(task, reply, question) {
+function accept(task, reply, question, fromPrivate = usedPrivate()) {
   if (task === 'review') { results = {}; approvedInsights = [] }
-  results[task] = reply.items
+  results[task] = mark(reply.items, fromPrivate)
   results.followups = {...results.followups, [task]: reply.followups || []}
+  results.followupsPrivate = {...results.followupsPrivate, [task]: fromPrivate}
   if (task === 'ask') {
     results.question = question
-    results.thread = [...(results.thread || []), {question, answer: reply.items.map(i => i.title + ': ' + i.body).join(' ')}].slice(-3)
+    results.thread = [...(results.thread || []), {question, answer: reply.items.map(i => i.title + ': ' + i.body).join(' '), ids: [...new Set(reply.items.flatMap(i => [...(i.ids || []), ...(i.counter || [])]))], ...(fromPrivate && {fromPrivate: true})}].slice(-3)
     results.plan = null
   }
-  if (task === 'vision') syncVisionFromItems(reply.items)
-  if (task === 'book') syncBookFromItems(reply.items)
+  if (task === 'vision') syncVisionFromItems(results.vision)
+  if (task === 'book') syncBookFromItems(results.book)
   if (task === 'wrapped') wrappedSlide = 0
 }
 
@@ -309,6 +317,7 @@ async function run(task, question = '') {
   if (mode.value === 'hosted' && !hostedEndpoint) return status('Yearleaf AI is unavailable here. Choose another engine.')
   if (mode.value === 'cloud' && !key) { echo.openEvidence(); status('Enter your Gemini API key.'); return $('key').focus() }
   stop()
+  const sentPrivate = usedPrivate()
   const request = active = new AbortController()
   const timer = setTimeout(() => request.abort(), 60000)
   const engine = guided ? 'the prewritten example' : mode.value === 'cloud' ? 'Gemini Flash' : mode.value === 'hosted' ? 'Yearleaf AI (Gemini)' : 'on-device AI'
@@ -320,9 +329,9 @@ async function run(task, question = '') {
   try {
     const reply = guided
       ? {items: example[task] || [], followups: []}
-      : await generate({rows: input, task, question, previous: previousFor(task), history: ['vision','story'].includes(task) ? [] : results.thread, extra: extraFor(task), engine: {cloud: 'gemini', hosted: 'hosted', local: 'local'}[mode.value], key, endpoint: hostedEndpoint, signal: request.signal})
+      : await generate({rows: input, task, question, previous: previousFor(task), history: historyFor(task), extra: extraFor(task), engine: {cloud: 'gemini', hosted: 'hosted', local: 'local'}[mode.value], key, endpoint: hostedEndpoint, signal: request.signal})
     if (active !== request) return
-    accept(task, reply, question)
+    accept(task, reply, question, sentPrivate)
     status(guided ? 'Prewritten example · choose an AI engine for live analysis.' : 'Generated live from ' + input.length + ' entries' + (reply.repaired ? ' after one automatic citation repair' : '') + '. Check the cited sources.')
     stop()
     show(task)
@@ -338,7 +347,7 @@ async function run(task, question = '') {
 function manualPanel() {
   const {task, question} = manual
   const input = taskRecords(task)
-  const instructions = prompt(input, task, question, previousFor(task), ['vision','story'].includes(task) ? [] : results.thread, extraFor(task))
+  const instructions = prompt(input, task, question, previousFor(task), historyFor(task), extraFor(task))
   const panel = node(out, 'section', '', 'card manual')
   node(panel, 'h3', 'Use your AI chat')
   node(panel, 'p', 'Review this prompt before sharing. ' + (task === 'story' ? 'Start a new temporary chat without earlier context. Only public records are included.' : ($('includePrivate').checked && input.some(r => r.private) ? 'Includes private entries. Send only if you consent to sharing with your provider.' : 'Private entries are not included.')))
@@ -450,7 +459,8 @@ function convertToGoal(title, ids = [], linkedTileId = '', details = {}) {
     progress: 0,
     status: 'Active',
     ids,
-    linkedTileId
+    linkedTileId,
+    ...((details.fromPrivate || boardTiles.find(t => t.id === linkedTileId)?.fromPrivate) && {fromPrivate: true})
   }
   goals = [g, ...goals]
   status('Added "' + title + '" to your Goal Tracker.')
@@ -562,7 +572,8 @@ function render() {
     if (page === 'review') {
       const pinned = isApproved(item)
       button(actions, pinned ? 'Approved ✓' : 'Approve insight', () => toggleApprove(item), pinned ? 'chip pill-on' : 'chip')
-      if (!guided) button(actions, 'Challenge this', () => { pendingQuestion = 'I disagree with "' + item.title + '" because '; show('ask'); const q = $('question'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length) }, 'ghost')
+      // A challenge quotes the finding, so findings derived from private entries can only be challenged with opt-in.
+      if (!guided && shareable([item], rows, consent()).length) button(actions, 'Challenge this', () => { pendingQuestion = 'I disagree with "' + item.title + '" because '; show('ask'); const q = $('question'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length) }, 'ghost')
     }
     if (page === 'plan') {
       const added = goals.some(g => g.title.toLowerCase() === item.title.toLowerCase())
@@ -570,7 +581,8 @@ function render() {
     }
   }
 
-  const next = results.followups?.[page] || []
+  const {list: next, held} = followupsFor(results, page, consent())
+  if (held) node(out, 'p', 'Suggested questions came from private entries. Tick “Include private entries” in Evidence to use them.', 'hint')
   if (next.length) {
     const box = node(out, 'div', '', 'followups')
     node(box, 'small', 'SUGGESTED QUESTIONS')
@@ -619,7 +631,7 @@ document.querySelectorAll('.tile').forEach((tile, i) => tile.onclick = () => {
   entry?.scrollIntoView({block: 'center'})
 })
 function current() {
-  return JSON.stringify({rows, results, approvedInsights, boardTiles, bookChapters, goals, activities, storyTheme, draft: $('notes').value})
+  return JSON.stringify({privacy: PRIVACY_VERSION, rows, results, approvedInsights, boardTiles, bookChapters, goals, activities, storyTheme, draft: $('notes').value})
 }
 function notice(message) {
   $('notice').textContent = message
@@ -688,14 +700,9 @@ $('credentials').onsubmit = async event => {
     if (!$('auth').open) return
     if (stored) {
       stop()
-      const saved = Array.isArray(opened.book.rows) ? opened.book.rows : []
-      const {fresh} = annotate(saved.map(r => String(r.text)), [], {dedupe: false})
-      rows = saved.map((r, i) => ({...fresh[i], text: String(r.text), id: r.id, private: !!r.private}))
-      results = opened.book.results || {}
-      approvedInsights = opened.book.approvedInsights || []
-      boardTiles = opened.book.boardTiles || []
-      bookChapters = opened.book.bookChapters || []
-      goals = opened.book.goals || []
+      rows = restoreRows(opened.book.rows, annotate)
+      ;({results, approvedInsights, boardTiles, bookChapters, goals} = restoreDerived(opened.book, rows))
+      $('includePrivate').checked = false
       activities = opened.book.activities || []
       storyTheme = opened.book.storyTheme || 'ivory'
       sequence = Math.max(0, ...rows.map(r => r.id))

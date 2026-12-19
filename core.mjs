@@ -1,4 +1,4 @@
-import {calendar, delimited, journal, facts, growthMetrics} from './data.mjs?v=47'
+import {calendar, delimited, journal, facts, growthMetrics} from './data.mjs?v=49'
 
 export const LIMITS = {chars: 32000, entries: 150}
 
@@ -91,7 +91,8 @@ export function check(raw, rows) {
     for (const list of [ids, item.counter ?? []]) {
       if (!Array.isArray(list)) throw Error(`Item ${n + 1} ids must be a list.`)
       const unknown = list.filter(id => !known.has(id))
-      if (unknown.length) throw Error(`Item ${n + 1} cites unknown record ${unknown.join(', ')}.`)
+      // Only numeric ids are echoed back: a model could put user text in an id field.
+      if (unknown.length) throw Error(`Item ${n + 1} cites unknown record ${unknown.map(id => Number.isFinite(id) ? id : 'with a non-numeric id').join(', ')}.`)
     }
     const unique = [...new Set(ids)]
     const counter = [...new Set(item.counter || [])].filter(id => !unique.includes(id))

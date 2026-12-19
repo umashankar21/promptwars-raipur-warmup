@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=47'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=49'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
@@ -14,9 +14,8 @@ async function call(path, key, signal, body, fetcher) {
   if (response.ok) return response.json()
   const reason = {400: 'Gemini rejected the request (400). Check the key is a Gemini API key.', 401: 'Gemini rejected the key (401).', 403: 'This key cannot use Gemini (403). Check API restrictions.',
     404: 'The selected Gemini model is unavailable (404).', 429: 'Gemini quota reached (429). Wait a minute, try fewer entries, or use your AI chat.'}[response.status]
-  // Google's own error text is kept for server logs only (it never contains the key, which travels in a header).
-  const detail = typeof response.json === 'function' ? String((await response.json().catch(() => null))?.error?.message || '').slice(0, 300) : ''
-  throw Object.assign(Error(reason || `Gemini is busy (${response.status}). Try again shortly.`), {status: response.status, detail})
+  // The provider's error body is never read: it can echo the request, including user text.
+  throw Object.assign(Error(reason || `Gemini is busy (${response.status}). Try again shortly.`), {status: response.status})
 }
 
 const version = name => name.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] || '0'
@@ -86,7 +85,7 @@ export async function gemini(key, {system, user}, signal, fetcher = fetch, prefe
       // A 400 that survives the no-thinking retry is usually one model rejecting the schema or config; try the next model. A bad key fails on every model and still surfaces the 400.
       if (!slow && !FALLBACK.has(e.status) && e.status !== 400) throw e
       if (e.status === 404) models.set(key, models.get(key).filter(m => m !== name))
-      trail.push(name.replace('models/', '') + ': ' + (slow ? 'timeout' : e.status + (e.detail ? ' ' + e.detail : '')))
+      trail.push({model: name.replace('models/', ''), status: slow ? 'timeout' : e.status})
       last = slow ? Error('Gemini took too long to answer. Try again or use fewer entries.') : e
       continue
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort) }
