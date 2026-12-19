@@ -3,7 +3,7 @@ import {generate} from './ai.mjs'
 import {example,notes} from './example.mjs'
 const $=id=>document.getElementById(id)
 const out=$('output'), mode=$('mode')
-if(!globalThis.LanguageModel)mode.value='manual'
+mode.value='manual'
 let rows=[], page='review', results={}, active, sequence=0, guided=false
 function node(parent,tag,text,cls=''){
  const el=document.createElement(tag)
@@ -26,7 +26,7 @@ function stop(){
 function change(){
  stop()
  guided=false
- if(mode.value==='sample')mode.value='local'
+ if(mode.value==='sample')mode.value='manual'
  results={}
  status('Evidence or engine changed. Generate a fresh review.')
  render()
@@ -79,9 +79,9 @@ $('demo').onclick=()=>{
  status('Guided example · prewritten, no AI request.')
  show('review')
 }
-$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;mode.value='local';$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
+$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;mode.value='manual';$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
 mode.onchange=()=>{
- if(mode.value==='sample'){mode.value='local';change();$('demo').click();return}
+ if(mode.value==='sample'){mode.value='manual';change();$('demo').click();return}
  if(mode.value!=='cloud')$('key').value=''
  change()
 }
