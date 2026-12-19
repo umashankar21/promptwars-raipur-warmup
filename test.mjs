@@ -27,3 +27,15 @@ test('a story request independently filters raw inputs',()=>{
  assert.match(prompt(rows,'plan','','revised interpretation'),/revised interpretation/)
  assert.throws(()=>validate('{"items":[]}',rows))
 })
+
+import {example,notes,privateIds} from './example.mjs'
+test('sample covers all months and only cites public evidence in the story',()=>{
+ const records=notes.map((text,i)=>({text,id:i+1,private:privateIds.includes(i+1)}))
+ assert.equal(new Set(notes.map(s=>s.slice(3,6))).size,12)
+ assert.equal(eligible(records,'story').length,24)
+ for(const [task,items] of Object.entries(example)){
+   validate(JSON.stringify({items}),eligible(records,task))
+ }
+ const share=prompt(records,'story')
+ assert.doesNotMatch(share,/dental|Pune/)
+})

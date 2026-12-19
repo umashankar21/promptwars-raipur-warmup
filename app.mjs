@@ -1,6 +1,6 @@
 import {parse,eligible,prompt,validate} from './core.mjs'
 import {generate} from './ai.mjs'
-import {example,notes} from './example.mjs'
+import {example,notes,privateIds} from './example.mjs'
 const $=id=>document.getElementById(id)
 const out=$('output'), mode=$('mode')
 mode.value='manual'
@@ -71,7 +71,7 @@ $('demo').onclick=()=>{
  if(rows.length&&!guided&&!confirm('Replace your evidence with fictional examples?'))return
  stop()
  sequence=notes.length
- rows=notes.map((text,i)=>({text,id:i+1,private:i===5}))
+ rows=notes.map((text,i)=>({text,id:i+1,private:privateIds.includes(i+1)}))
  guided=true
  mode.value='sample'
  $('key').value=''
@@ -160,13 +160,18 @@ function render(){
   node(box,'small','01   /   BEGIN')
   node(box,'h2','Start with a few moments.')
   node(box,'p','Add dated notes or a calendar export. Open the evidence behind each pattern and question the interpretation.')
+  node(box,'p','Meet a product designer in Raipur building a booking app for repair shops. Explore 26 fictional entries from January to December 2026, including two marked private.','hint')
   button(box,'Explore a sample year →',()=>$('demo').click(),'primary')
   return
  }
  node(out,'small',guided?'GUIDED EXAMPLE · PREWRITTEN':mode.value==='cloud'?'GEMINI FLASH':mode.value==='manual'?'YOUR AI CHAT':'ON-DEVICE AI')
  node(out,'h2',({review:'Your year in focus',ask:'Challenge a conclusion',plan:'Experiments for next year',story:'Your shareable story'})[page])
+ if(guided){
+  node(out,'p','Raipur · Product designer · 2026 · 26 fictional records · 2 private','hint')
+  button(out,'Analyze this sample with my AI',()=>{mode.value='manual';change();run('review')})
+ }
  if(page==='ask'){
-  if(guided)button(out,'Could late nights explain March?',()=>run('ask','Could late nights explain March?'))
+  if(guided)button(out,'Was it launches or missing support cover?',()=>run('ask','Was it launches or missing support cover?'))
   else{
    const label=node(out,'label','Ask a question or correct an assumption')
    label.htmlFor='question'
