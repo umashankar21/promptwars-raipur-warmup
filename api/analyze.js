@@ -1,10 +1,10 @@
 // Yearleaf hosted analysis (Vercel Node.js function, Web Request/Response handlers).
 // Holds GEMINI_API_KEY server-side. Accepts structured records only, never a free-form prompt, so it cannot act as an open Gemini proxy.
-import {generate} from '../ai.mjs?v=33'
-import {annotate} from '../data.mjs?v=33'
-import {LIMITS} from '../core.mjs?v=33'
+import {generate} from '../ai.mjs?v=34'
+import {annotate} from '../data.mjs?v=34'
+import {LIMITS} from '../core.mjs?v=34'
 
-const TASKS = new Set(['review', 'ask', 'plan', 'story'])
+const TASKS = new Set(['review', 'ask', 'plan', 'story', 'wrapped', 'vision', 'book', 'pulse'])
 const DEFAULT_ORIGINS = ['https://umashankar21.github.io']
 const WINDOW = 60_000, PER_MINUTE = 6, PER_HOUR = 40
 const hits = new Map()
@@ -15,7 +15,7 @@ function fail(message, status = 400) { throw Object.assign(Error(message), {stat
 // Validates and rebuilds the request. Dates, categories and facts are recomputed here, not trusted from the client.
 export function readBody(body) {
   if (!body || typeof body !== 'object') fail('Send a JSON object.')
-  const {task, question = '', previous = [], history = [], records} = body
+  const {task, question = '', previous = [], history = [], approved = [], goals = [], activities = [], records} = body
   if (!TASKS.has(task)) fail('Unknown task.')
   if (!Array.isArray(records) || !records.length || records.length > LIMITS.entries) fail('Send 1–150 records.')
   const ids = new Set()
@@ -25,10 +25,18 @@ export function readBody(body) {
   }
   if (records.reduce((n, r) => n + r.text.length, 0) > LIMITS.chars) fail('Records exceed 32,000 characters.')
   if (!str(question, 800) || (task === 'ask' && !question.trim())) fail('Questions must be 1–800 characters.')
-  if (!Array.isArray(previous) || previous.length > 10 || !previous.every(p => str(p?.title, 300) && str(p?.body, 1000))) fail('Invalid previous findings.')
+  if (!Array.isArray(previous) || previous.length > 10 || !previous.every(p => str(p?.title, 300) && str(p?.body, 1200))) fail('Invalid previous findings.')
   if (!Array.isArray(history) || history.length > 3 || !history.every(h => str(h?.question, 800) && str(h?.answer, 3000))) fail('Invalid conversation history.')
+  if (!Array.isArray(approved) || approved.length > 10 || !approved.every(a => str(a?.title, 300) && str(a?.body, 1200))) fail('Invalid approved insights.')
+  if (!Array.isArray(goals) || goals.length > 10 || !goals.every(g => str(g?.title, 240))) fail('Invalid goals context.')
+  if (!Array.isArray(activities) || activities.length > 20 || !activities.every(a => str(a?.note || '', 300))) fail('Invalid activities context.')
   const {fresh} = annotate(records.map(r => r.text), [], {dedupe: false})
-  return {task, question, history: task === 'story' ? [] : history, previous: task === 'story' ? [] : previous,
+  const extra = task === 'story' ? {} : {
+    approved,
+    goals: goals.map(g => ({title: g.title, progress: Number(g.progress) || 0, status: str(g.status, 40) ? g.status : 'Active', weeklyAction: str(g.weeklyAction, 240) ? g.weeklyAction : ''})),
+    activities: activities.map(a => ({date: str(a.date, 40) ? a.date : '', note: a.note || ''}))
+  }
+  return {task, question, history: task === 'story' ? [] : history, previous: task === 'story' ? [] : previous, extra,
     rows: records.map((r, i) => ({...fresh[i], id: r.id, private: false}))}
 }
 

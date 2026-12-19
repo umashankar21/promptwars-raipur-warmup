@@ -234,3 +234,33 @@ export function leaks(output, rows) {
     .filter(c => c.includes('@') || c.replace(/\D/g, '').length >= 10 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(c))
   return [...new Set([...found, ...contacts])]
 }
+
+// Deterministic self-comparison Growth Pulse metrics: compares user's own H1 vs H2 & tracker momentum. Never invents benchmarks.
+export function growthMetrics(rows, goals = [], activities = []) {
+  const p = profile(rows)
+  const h1 = p.months.slice(0, 6), h2 = p.months.slice(6, 12)
+  const sum = (list, k) => list.reduce((s, m) => s + (m[k] || 0), 0)
+  const h1Entries = sum(h1, 'count'), h2Entries = sum(h2, 'count')
+  const h1Tone = sum(h1, 'score'), h2Tone = sum(h2, 'score')
+  const activeMonthsH1 = h1.filter(m => m.count > 0).length
+  const activeMonthsH2 = h2.filter(m => m.count > 0).length
+  const topCategories = Object.entries(p.categories).sort((a, b) => b[1] - a[1]).slice(0, 4)
+  const completedGoals = goals.filter(g => g.status === 'Completed' || (g.progress || 0) >= 100).length
+  const avgProgress = goals.length ? Math.round(goals.reduce((s, g) => s + (Number(g.progress) || 0), 0) / goals.length) : 0
+  const recentLogs = activities.slice(0, 5).length
+  const olderLogs = activities.slice(5, 10).length
+  return {
+    year: p.year,
+    totalEntries: p.total,
+    monthsCovered: p.covered,
+    h1: {entries: h1Entries, activeMonths: activeMonthsH1, keywordTone: h1Tone},
+    h2: {entries: h2Entries, activeMonths: activeMonthsH2, keywordTone: h2Tone},
+    toneDelta: h2Tone - h1Tone,
+    consistencyDelta: activeMonthsH2 - activeMonthsH1,
+    positiveMonths: p.positive,
+    strainedMonths: p.strained,
+    topCategories,
+    goals: {total: goals.length, completed: completedGoals, avgProgress},
+    activities: {total: activities.length, recent5: recentLogs, previous5: olderLogs}
+  }
+}

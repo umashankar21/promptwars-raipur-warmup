@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=33'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=34'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
@@ -65,9 +65,14 @@ async function onDevice({system, user}, signal) {
 }
 
 // Hosted engine: the server holds the key, rebuilds the prompt itself and validates; the browser validates again.
-async function hosted(endpoint, rows, task, question, previous, history, signal, fetcher) {
+async function hosted(endpoint, rows, task, question, previous, history, extra, signal, fetcher) {
   const response = await fetcher(endpoint, {method: 'POST', signal, headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({task, question, history, previous: (previous || []).map(({kind, title, body}) => ({kind, title, body})),
+      ...(task === 'story' ? {} : {
+        approved: (extra.approved || []).slice(0, 8).map(({kind, title, body}) => ({kind, title, body})),
+        goals: (extra.goals || []).slice(0, 8).map(({title, progress, status, weeklyAction}) => ({title, progress, status, weeklyAction})),
+        activities: (extra.activities || []).slice(0, 12).map(({date, note}) => ({date, note}))
+      }),
       records: rows.map(({id, text}) => ({id, text}))})})
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw Error(data.error || `Yearleaf AI returned ${response.status}. Try again or use another engine.`)
@@ -75,10 +80,10 @@ async function hosted(endpoint, rows, task, question, previous, history, signal,
 }
 
 // Live analysis only: never substitutes prewritten text. A reply that fails validation gets exactly one repair attempt.
-export async function generate({rows, task, question = '', previous, history = [], engine, key, endpoint, model: preferred, includePrivate = true, signal, fetcher = fetch}) {
+export async function generate({rows, task, question = '', previous, history = [], extra = {}, engine, key, endpoint, model: preferred, includePrivate = true, signal, fetcher = fetch}) {
   rows = eligible(rows, task, {includePrivate})
-  if (engine === 'hosted') return hosted(endpoint, rows, task, question, previous, history, signal, fetcher)
-  const parts = promptParts(rows, task, question, previous, history)
+  if (engine === 'hosted') return hosted(endpoint, rows, task, question, previous, history, extra, signal, fetcher)
+  const parts = promptParts(rows, task, question, previous, history, extra)
   const ask = p => engine === 'gemini' ? gemini(key, p, signal, fetcher, preferred) : onDevice(p, signal)
   const raw = await ask(parts)
   try { return {...check(raw, rows), repaired: false} } catch (first) {

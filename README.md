@@ -13,11 +13,27 @@ PromptWars Raipur warm-up. [Open the app](https://yearleaf-seven.vercel.app/) (l
 
 1. **Import** · data.mjs parses journals and retrospectives (dated headings apply to the lines below), quote-aware CSV/TSV with header mapping (date, category, note columns), and ICS calendars (folded lines, descriptions, recurring events flagged). Exact duplicates are skipped and reported.
 2. **Deterministic facts first** · Each entry gets a normalized date (ISO, `06 Jan 2026`, `Jan 6, 2026`, `13/04/2026`; ambiguous numeric dates read day-first and flagged), a category and a keyword tone score. A year profile counts entries per month, empty months, tone shifts, undated entries and mixed years. The **Year at a glance** timeline shows this before any AI call; selecting a month filters the evidence.
-3. **AI interprets** · core.mjs sends the computed facts plus dated records and asks for typed items (pattern, turning point, blind spot, conflict, answer, experiment, story) with supporting ids, counter-evidence ids, an uncertainty note and up to three follow-up questions. Gemini receives a `responseSchema`; on-device models receive a `responseConstraint`.
+3. **AI interprets** · core.mjs sends the computed facts plus dated records and asks for typed items (pattern, turning point, blind spot, conflict, answer, experiment, story, highlight, tile, chapter, pulse) with supporting ids, counter-evidence ids, an uncertainty note and up to three follow-up questions. Gemini receives a `responseSchema`; on-device models receive a `responseConstraint`.
 4. **Verify** · Every cited id must exist in the records the model was given. A reply that fails gets one automatic repair attempt with the exact reason, then a recoverable error card (retry or switch to your AI chat). Repeated citations count once; fewer than two sources downgrades to limited evidence. This checks provenance, not factual entailment. Open **Show evidence** to read the quoted entries.
-5. **Ask, challenge, plan, share** · Challenge any insight to pre-fill a correction. The last three questions and answers travel forward as context for follow-ups and the plan. The story starts fresh from public entries only and passes a local leak check for words unique to private entries, emails and phone numbers.
+5. **Connected editorial workspace** · One shared state links `rows` (evidence) -> `approvedInsights` -> **Animated Year Wrapped**, **Insight Explorer**, **Ask & revise**, **Vision Board Studio** (modular collage with custom SVG motifs, local photo replacement, inline edit and tile-to-goal conversion), **Vision Book** (5 editable chapters + Markdown export), **Planner** (quarterly/monthly/weekly/cadence/trigger structure), **Goal & Activity Tracker** (progress sliders, commitment status, activity logging), **Growth Pulse** (optimistic self-comparison against your own H1/H2 baseline—never external benchmarks), and **Story Studio** (themeable, editable stories strictly from public entries with real-time `leaks()` privacy verification).
 
 The guided example is prewritten and always labelled as such. Live analysis never falls back to it.
+
+## Requirement Traceability Checklist
+
+| Requirement | Implementation | Verification |
+| :--- | :--- | :--- |
+| Evidence ingestion (notes, CSV/TSV, ICS, dedupe) | `data.mjs` (`table`, `delimited`, `calendar`, `journal`, `annotate`), `core.mjs` (`parse`) | `test.mjs` + `e2e.mjs` (`import reports duplicates`) |
+| Genuine GenAI analysis + repair + hosted key safety | `ai.mjs` (`generate`, `gemini`, `hosted`, `onDevice`), `api/analyze.js` (`POST`, `readBody`) | `test.mjs` (mocked Gemini, 400/403/429/503, repair) + `e2e.mjs` |
+| Patterns, turning points, blind spots, counter-evidence, uncertainty | `core.mjs` (`GOALS`, `SCHEMA`, `check`), `app.mjs` (`timeline`, `evidence`, `toggleApprove`) | `test.mjs` + `e2e.mjs` (`sample`, `manual AI chat`) |
+| Arbitrary questions & challenges with thread memory | `core.mjs` (`promptParts` `ask`), `app.mjs` (`askBox`, `results.thread`) | `test.mjs` + `e2e.mjs` (`challenge pre-fills Ask`) |
+| Animated Year Wrapped | `app.mjs` (`renderWrapped`), `data.mjs` (`profile`), `style.css` (`prefers-reduced-motion`) | `e2e.mjs` (`connected editorial experiences`) |
+| Vision Board Studio (editorial collage, SVG/photo, edit, tile→goal) | `app.mjs` (`renderVision`, `convertToGoal`), `studio.mjs` (`motifArt`, `readPhotoFile`) | `test.mjs` + `e2e.mjs` (`Vision Board Studio`) |
+| Vision Book (5 interactive editable chapters + export) | `app.mjs` (`renderBook`, `syncBookFromItems`), `core.mjs` (`CHAPTERS`) | `test.mjs` + `e2e.mjs` (`Vision Book`) |
+| Planner & Goal/Activity Tracker | `app.mjs` (`render`, `renderTracker`, `convertToGoal`), `core.mjs` (`plan` metadata) | `test.mjs` + `e2e.mjs` (`Planner -> Tracker`) |
+| Growth Pulse (self-comparison only, no invented benchmarks) | `data.mjs` (`growthMetrics`), `core.mjs` (`pulse` goal), `app.mjs` (`renderPulse`) | `test.mjs` + `e2e.mjs` (`Growth Pulse`) |
+| Privacy-controlled Story Studio + leak check | `core.mjs` (`eligible`), `data.mjs` (`leaks`), `api/analyze.js`, `app.mjs` (`renderStoryStudio`) | `test.mjs` + `e2e.mjs` (`story prompt excludes private`, `Story Studio`) |
+| Encrypted opt-in persistence, accessibility & 375px mobile | `vault.mjs` (`AES-GCM` / `PBKDF2`), `index.html` (CSP, ARIA), `style.css` | `test.mjs` (`notebook round trip`) + `e2e.mjs` (`keyboard`, `notebook`, `mobile 375px`) |
 
 ## Privacy and assumptions
 

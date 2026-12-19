@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {parse,eligible,prompt,promptParts,validate,check} from './core.mjs'
-import {findDate,annotate,profile,facts,leaks,table} from './data.mjs'
+import {findDate,annotate,profile,facts,leaks,table,growthMetrics} from './data.mjs'
 import {generate,pickModel} from './ai.mjs'
 import {POST,readBody,limited} from './api/analyze.js'
 import {example,notes,privateIds} from './example.mjs'
@@ -248,4 +248,35 @@ test('notebook round trip, fresh IV, wrong password and tampering',async()=>{
  const altered=JSON.parse(saved)
  altered.data[0]^=1
  await assert.rejects(openBook(password,JSON.stringify(altered)))
+})
+
+test('extended editorial tasks validate metadata and preserve story privacy',()=>{
+ const records=sampleRows()
+ const planOut=check(reply([{kind:'experiment',title:'Protect Fridays',body:'Keep Friday morning free.',ids:[11,12],support:'strong',quarter:'Q1 focus',monthly:'3 Fridays',weekly:'Thu handoff',cadence:'Weekly',metric:'9 Fridays',checkIn:'2026-03-31',trigger:'< 2 Fridays'}]),records)
+ assert.equal(planOut.items[0].quarter,'Q1 focus')
+ assert.equal(planOut.items[0].checkIn,'2026-03-31')
+ const visionOut=check(reply([{kind:'tile',title:'Studio',body:'Quiet craft.',ids:[11,12],support:'strong',layout:'hero',palette:'forest',motif:'compass'}]),records)
+ assert.equal(visionOut.items[0].layout,'hero')
+ assert.equal(visionOut.items[0].palette,'forest')
+ assert.equal(visionOut.items[0].motif,'compass')
+ const bookOut=check(reply([{kind:'chapter',title:'Reflection',body:'Steady growth.',ids:[5,25],support:'strong',chapter:'reflection'}]),records)
+ assert.equal(bookOut.items[0].chapter,'reflection')
+ const storyPrompt=prompt(records,'story','secret',[{title:'secret',body:'secret'}],[],{approved:[{kind:'pattern',title:'secret',body:'secret'}],goals:[{title:'secret'}]})
+ assert.doesNotMatch(storyPrompt,/secret|dental|Pune/)
+ const hostedStory=readBody({task:'story',records:[{id:1,text:'public'}],approved:[{title:'secret',body:'secret'}],goals:[{title:'secret'}]})
+ assert.deepEqual(hostedStory.extra,{})
+})
+
+test('growthMetrics computes self-comparison stats without external benchmarks',()=>{
+ const records=sampleRows()
+ const goals=[{id:'g1',title:'Protect Fridays',progress:100,status:'Completed'},{id:'g2',title:'Exit interviews',progress:50,status:'Active'}]
+ const activities=[{id:'a1',date:'2026-12-10',note:'Called first shop'},{id:'a2',date:'2026-12-12',note:'Blocked Friday'}]
+ const gm=growthMetrics(records,goals,activities)
+ assert.equal(gm.year,2026)
+ assert.equal(gm.totalEntries,26)
+ assert.equal(gm.goals.total,2)
+ assert.equal(gm.goals.completed,1)
+ assert.equal(gm.goals.avgProgress,75)
+ assert.equal(gm.activities.total,2)
+ assert.ok('toneDelta' in gm && 'consistencyDelta' in gm)
 })

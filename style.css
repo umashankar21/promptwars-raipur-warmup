@@ -144,6 +144,86 @@ blockquote p{margin:4px 0 0;font-size:14px}
 @media(max-width:760px){.timeline{gap:2px;height:112px}.month .bar{margin:0 12%}.facts strong{font-size:22px}.overview{padding:14px}}
 @media(prefers-reduced-motion:reduce){.loading::before{animation:none}}
 #output a{color:var(--accent);font-weight:620;text-underline-offset:3px}
+
+/* Editorial Growth Workspace: Wrapped, Vision Board, Vision Book, Planner, Tracker, Growth Pulse, Story Studio */
+:root{--ivory:#f7f3ea;--terracotta:#a44e27;--ochre:#b8862d}
+body{background:radial-gradient(ellipse at 85% 18%,#d6e8de,transparent 48%),radial-gradient(ellipse at 14% 82%,#f6e4ca,transparent 54%),var(--ivory)}
+nav{gap:4px 6px}
+nav button{font-size:13px;padding:8px 12px}
+.pill-on{background:#e1eee7;border-color:#51846f;color:var(--ink)}
+.studio-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:12px 0 18px;padding:12px 16px;background:#ffffffa6;border-radius:16px;border:1px solid var(--line)}
+.studio-bar p{margin:0;font-size:13px;color:var(--muted)}
+
+@keyframes riseFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.animate-in{animation:riseFade .38s cubic-bezier(.2,.7,.2,1) both}
+@media(prefers-reduced-motion:reduce){.animate-in{animation:none}}
+
+/* Animated Year Wrapped */
+.wrapped-hero{padding:26px;border-radius:22px;background:linear-gradient(135deg,#183730,#2a5e50);color:#f7f4eb;margin:10px 0 18px;position:relative;overflow:hidden}
+.wrapped-hero small{color:#c9decb}
+.wrapped-hero h3{color:#fff;font-size:clamp(28px,3.6vw,42px);margin:8px 0 10px}
+.wrapped-hero p{color:#dce9e1;max-width:56ch}
+.wrapped-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.wrapped-stat{background:#ffffff1a;border:1px solid #ffffff26;border-radius:14px;padding:12px}
+.wrapped-stat strong{display:block;font:normal 26px Georgia,serif;color:#fff}
+.wrapped-stat span{font-size:12px;color:#d6e6dd}
+.wrapped-stage{border:1px solid var(--line);border-radius:20px;padding:24px;background:#ffffffcc;margin:14px 0}
+.wrapped-dots{display:flex;gap:8px;align-items:center}
+.wrapped-dots button{min-height:32px;padding:4px 11px;font-size:12px}
+
+/* Vision Board Studio */
+.collage{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-flow:dense;gap:14px;margin:16px 0}
+.vtile{display:flex;flex-direction:column;justify-content:space-between;padding:16px;border-radius:20px;border:1px solid #2448401f;background:#fff;gap:10px;min-width:0}
+.vtile.hero{grid-column:span 2;grid-row:span 2}
+.vtile.wide{grid-column:span 2}
+.vtile.tall{grid-row:span 2}
+.vtile.sage{background:#edf4ef}
+.vtile.terracotta{background:#faeee7}
+.vtile.linen{background:#f6f1e5}
+.vtile.forest{background:#183730;color:#f7f4eb}
+.vtile.forest small,.vtile.forest p,.vtile.forest .hint{color:#cfe2d8}
+.vtile.forest button,.vtile.forest input,.vtile.forest select,.vtile.forest textarea{color:var(--ink)}
+.vtile.ochre{background:#fbf3df}
+.vtile h3{font-size:21px;margin:4px 0}
+.vtile.hero h3{font-size:28px}
+.vtile .motif-art,.vtile img.tile-photo{width:100%;height:132px;object-fit:cover;border-radius:14px;display:block}
+.vtile.hero .motif-art,.vtile.hero img.tile-photo{height:200px}
+.vtile-edit{background:#ffffffcc;padding:12px;border-radius:14px;border:1px solid var(--line);display:grid;gap:8px;color:var(--ink)}
+
+/* Vision Book */
+.chapter-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 16px}
+.chapter-spread{background:#ffffffd6;border:1px solid var(--line);border-radius:22px;padding:24px}
+.chapter-spread h3{font-size:28px;margin-bottom:6px}
+
+/* Planner & Tracker */
+.plan-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0;font-size:13px}
+.plan-cell{background:#ffffffb8;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.plan-cell small{display:block;margin-bottom:4px}
+.tracker-grid{display:grid;gap:14px;margin:14px 0}
+.goal-card{background:#ffffffcf;border:1px solid var(--line);border-radius:18px;padding:18px}
+.progress-track{height:8px;border-radius:99px;background:#dfe7e1;overflow:hidden;margin:8px 0}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),#4d987c);border-radius:99px}
+.log-list{display:grid;gap:8px;margin:12px 0}
+.log-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#ffffffb0;border:1px solid var(--line);font-size:14px}
+
+/* Growth Pulse */
+.pulse-compare{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.pulse-box{background:#ffffffcf;border:1px solid var(--line);border-radius:16px;padding:14px}
+.pulse-box strong{display:block;font:normal 24px Georgia,serif;margin:4px 0}
+
+/* Story Studio */
+.story-spread{display:grid;gap:14px;margin:14px 0}
+.story-card{padding:22px;border-radius:20px;border:1px solid var(--line);background:#fffdf8}
+.story-spread.forest .story-card{background:#183730;color:#f6f3eb}
+.story-spread.forest .story-card small,.story-spread.forest .story-card .hint{color:#cde0d6}
+.story-spread.forest .story-card button,.story-spread.forest .story-card input,.story-spread.forest .story-card textarea{color:var(--ink)}
+.story-spread.terracotta .story-card{background:#fbf0ea}
+
+@media(max-width:760px){
+ .wrapped-stats,.collage,.plan-grid,.pulse-compare{grid-template-columns:1fr}
+ .vtile.hero,.vtile.wide,.vtile.tall{grid-column:span 1;grid-row:span 1}
+ .vtile.hero .motif-art,.vtile.hero img.tile-photo{height:140px}
+}
 .check{display:flex;align-items:center;gap:8px;font-weight:600}
 .check input{width:18px;height:18px;margin:0}
 .source.flash{outline:3px solid var(--accent);outline-offset:2px}
