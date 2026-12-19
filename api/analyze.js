@@ -1,8 +1,8 @@
 // Yearleaf hosted analysis (Vercel Node.js function, Web Request/Response handlers).
 // Holds GEMINI_API_KEY server-side. Accepts structured records only, never a free-form prompt, so it cannot act as an open Gemini proxy.
-import {generate} from '../ai.mjs?v=49'
-import {annotate} from '../data.mjs?v=49'
-import {LIMITS} from '../core.mjs?v=49'
+import {generate} from '../ai.mjs?v=50'
+import {annotate} from '../data.mjs?v=50'
+import {LIMITS} from '../core.mjs?v=50'
 
 const TASKS = new Set(['review', 'ask', 'plan', 'story', 'wrapped', 'vision', 'book', 'pulse'])
 const DEFAULT_ORIGINS = ['https://umashankar21.github.io']
@@ -32,7 +32,8 @@ export function failureLog(input, error, aborted) {
     event: 'analyze_failed',
     task: TASKS.has(input?.task) ? input.task : 'unknown',
     records: Array.isArray(input?.rows) ? input.rows.length : 0,
-    outcome: aborted ? 'timeout' : Number.isInteger(error?.status) ? 'upstream' : 'invalid_reply',
+    outcome: aborted || error?.trail?.at?.(-1)?.status === 'timeout' && !Number.isInteger(error?.status) ? 'timeout'
+      : Number.isInteger(error?.status) || error?.trail?.length ? 'upstream' : 'invalid_reply',
     status: status(error?.status),
     attempts: (Array.isArray(error?.trail) ? error.trail : []).slice(0, 8).map(a => ({
       model: /^[a-z0-9][a-z0-9.-]{0,60}$/i.test(a?.model) ? a.model : 'other', status: status(a?.status)}))

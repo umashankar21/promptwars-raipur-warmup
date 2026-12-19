@@ -1,5 +1,5 @@
-import {finale} from './fable.mjs?v=49'
-import {$, node, button} from './dom.mjs?v=49'
+import {finale} from './fable.mjs?v=50'
+import {$, node, button} from './dom.mjs?v=50'
 
 export function renderWrapped({out, rows, guided, results, render, run, evidence, overview, timeline, label, state}) {
   const p = overview()

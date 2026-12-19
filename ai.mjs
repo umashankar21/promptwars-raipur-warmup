@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=49'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=50'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
@@ -94,6 +94,8 @@ export async function gemini(key, {system, user}, signal, fetcher = fetch, prefe
     if (STOPS[candidate?.finishReason]) throw Error(STOPS[candidate.finishReason])
     const raw = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || ''
     if (!raw) throw Error('Gemini returned an empty answer' + (candidate?.finishReason ? ' (' + candidate.finishReason + ')' : '') + '. Try again.')
+    // Move-to-front: the model that just answered is tried first next time, so one overloaded model costs one attempt, not every request.
+    if (!preferred && models.has(key)) models.set(key, [name, ...models.get(key).filter(m => m !== name)])
     return Object.assign(new String(raw), {model: name.replace('models/', '')})
   }
   throw Object.assign(last || Error('No Gemini model answered in time. Try again shortly.'), {trail})

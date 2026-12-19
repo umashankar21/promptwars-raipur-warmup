@@ -1,6 +1,6 @@
-import {$, node, button, selectField, status} from './dom.mjs?v=49'
-import {leaks} from './data.mjs?v=49'
-import {eligible} from './core.mjs?v=49'
+import {$, node, button, selectField, status} from './dom.mjs?v=50'
+import {leaks} from './data.mjs?v=50'
+import {eligible} from './core.mjs?v=50'
 
 export function renderStoryStudio({out, rows, results, guided, render, run, evidence, sources, stop, label, state}) {
   const publicCount = eligible(rows, 'story').length

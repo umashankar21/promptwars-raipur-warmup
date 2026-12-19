@@ -511,3 +511,18 @@ test('suggested questions from private input are held back without opt-in',()=>{
  const legacy=restoreDerived({results:{followups:{review:['q']}}},privRows)
  assert.deepEqual(followupsFor(legacy.results,'review',false),{list:[],held:true},'legacy private saves hold suggestions back')
 })
+test('the model that last answered is tried first on the next request',async()=>{
+ const list=['gemini-9.0-flash','gemini-8.0-flash','gemini-3-flash-preview'].map(n=>({name:'models/'+n,supportedGenerationMethods:['generateContent']}))
+ const used=[], plan=[503,503,reply([{title:'t',body:'b',ids:[1]}]),reply([{title:'t',body:'b',ids:[1]}])]
+ const fetcher=async(url,options)=>{
+  if(url.includes('/models?'))return {ok:true,json:async()=>({models:list})}
+  used.push(url.match(/models\/([^:]+)/)[1]); const step=plan.shift()
+  return typeof step==='number'?{ok:false,status:step}:{ok:true,json:async()=>({candidates:[{content:{parts:[{text:step}]}}]})}
+ }
+ assert.equal((await generate(live(fetcher,{key:'sticky-key'}))).model,'gemini-3-flash-preview')
+ assert.equal((await generate(live(fetcher,{key:'sticky-key'}))).model,'gemini-3-flash-preview')
+ assert.deepEqual(used,['gemini-9.0-flash','gemini-8.0-flash','gemini-3-flash-preview','gemini-3-flash-preview'])
+ assert.equal(JSON.parse(failureLog({task:'review',rows:[1]},{trail:[{model:'m',status:503},{model:'n',status:'timeout'}]},false)).outcome,'timeout')
+ assert.equal(JSON.parse(failureLog({task:'review',rows:[1]},{trail:[{model:'m',status:503}],status:503},false)).outcome,'upstream')
+ assert.equal(JSON.parse(failureLog({task:'review',rows:[1]},{message:'Item 1 cites unknown record 9.'},false)).outcome,'invalid_reply')
+})
