@@ -13,25 +13,33 @@ const result = (y, m, d, ambiguous = false, yearless = false) =>
 // Finds the first recognisable date near the start of an entry. Day-first is assumed for ambiguous numeric dates.
 export function findDate(text, fallbackYear) {
   const head = text.slice(0, 60)
-  let m
-  if ((m = head.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/)) || (m = head.match(/\b(\d{4})(\d{2})(\d{2})(?:T\d{4,6}Z?)?\b/)))
-    return result(+m[1], +m[2], +m[3])
-  if ((m = head.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/)) && monthIndex(m[2]) >= 0)
-    return result(+m[3], monthIndex(m[2]) + 1, +m[1])
-  if ((m = head.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/)) && monthIndex(m[1]) >= 0)
-    return result(+m[3], monthIndex(m[1]) + 1, +m[2])
-  if ((m = head.match(/\b(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})\b/))) {
-    const [a, b] = [+m[1], +m[2]], y = m[3].length === 2 ? 2000 + +m[3] : +m[3]
+  const numeric = (m, twoDigit) => {
+    const [a, b] = [+m[1], +m[2]], y = twoDigit ? 2000 + +m[3] : +m[3]
     return a > 12 || b > 12 ? (a > 12 ? result(y, b, a) : result(y, a, b)) : result(y, b, a, a !== b)
   }
-  if ((m = head.match(/\b([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/)) && monthIndex(m[1]) >= 0) return result(+m[2], monthIndex(m[1]) + 1)
-  if ((m = head.match(/\b(\d{4})-(\d{2})\b/))) return result(+m[1], +m[2])
-  if (fallbackYear && (m = head.match(/^\W*([A-Za-z]{3,9})\.?\s+(\d{1,2})\b/)) && monthIndex(m[1]) >= 0)
-    return result(fallbackYear, monthIndex(m[1]) + 1, +m[2], false, true)
-  if (fallbackYear && (m = head.match(/^\W*(\d{1,2})\s+([A-Za-z]{3,9})\b/)) && monthIndex(m[2]) >= 0)
-    return result(fallbackYear, monthIndex(m[2]) + 1, +m[1], false, true)
-  if (fallbackYear && (m = head.match(/^\W*([A-Za-z]{3,9})\s*[—–:·]/)) && monthIndex(m[1]) >= 0)
-    return result(fallbackYear, monthIndex(m[1]) + 1, 0, false, true)
+  // Each rule returns a date, null (try the next rule) or false (malformed: stop).
+  const rules = [
+    [/(?<![\d.])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d.])/, m => result(+m[1], +m[2], +m[3])],
+    [/\b(\d{4})(\d{2})(\d{2})(?:T\d{4,6}Z?)?\b/, m => result(+m[1], +m[2], +m[3])],
+    [/\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/, m => monthIndex(m[2]) < 0 ? null : result(+m[3], monthIndex(m[2]) + 1, +m[1]) || false],
+    [/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/, m => monthIndex(m[1]) < 0 ? null : result(+m[3], monthIndex(m[1]) + 1, +m[2]) || false],
+    [/(?<![\d.])(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?![\d.])/, m => numeric(m, false)],
+    [/\b([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/, m => monthIndex(m[1]) < 0 ? null : result(+m[2], monthIndex(m[1]) + 1)],
+    [/(?<![\d.])(\d{4})-(\d{2})(?![\d.-])/, m => result(+m[1], +m[2])],
+    [/(?<![\d./])(\d{1,2})\/(\d{1,2})\/(\d{2})(?![\d./])/, m => numeric(m, true)],
+    ...(fallbackYear ? [
+      [/^\W*([A-Za-z]{3,9})\.?\s+(\d{1,2})\b/, m => monthIndex(m[1]) < 0 ? null : result(fallbackYear, monthIndex(m[1]) + 1, +m[2], false, true)],
+      [/^\W*(\d{1,2})\s+([A-Za-z]{3,9})\b/, m => monthIndex(m[2]) < 0 ? null : result(fallbackYear, monthIndex(m[2]) + 1, +m[1], false, true)],
+      [/^\W*([A-Za-z]{3,9})\s*[—–:·]/, m => monthIndex(m[1]) < 0 ? null : result(fallbackYear, monthIndex(m[1]) + 1, 0, false, true)]
+    ] : [])
+  ]
+  for (const [pattern, read] of rules) {
+    for (const m of head.matchAll(new RegExp(pattern.source, 'g'))) {
+      const found = read(m)
+      if (found === false) return null // a written month with an impossible day is malformed, not a different date
+      if (found) return found
+    }
+  }
   return null
 }
 
@@ -67,11 +75,15 @@ export function delimited(text) {
   if (delimiter[1] < 2) return null
   const rows = table(text.trim(), delimiter[0])
   const header = rows[0].map(h => h.replace(/^\uFEFF/, '').trim())
-  if (!header.some(h => HEADER.test(h))) return null
+  if (!header.some(h => HEADER.test(h)) || header.some(h => !h || h.length > 40 || /^\d+$/.test(h) || findDate(h))) return null
+  if (rows.length > 1 && rows.slice(1).filter(r => r.length >= header.length).length < (rows.length - 1) / 2) return null
   const dateAt = header.findIndex(h => DATE_COL.test(h))
   const kindAt = header.findIndex(h => KIND_COL.test(h))
   const textAt = header.map((h, i) => TEXT_COL.test(h) ? i : -1).filter(i => i >= 0)
   return rows.slice(1).map(cells => {
+    // Unquoted commas in free text create extra cells: fold them back into the last text column.
+    const overflow = cells.length - header.length, at = textAt.at(-1) ?? header.length - 1
+    if (overflow > 0) cells = [...cells.slice(0, at), cells.slice(at, at + overflow + 1).join(', '), ...cells.slice(at + overflow + 1)]
     const used = new Set([dateAt, kindAt, ...textAt])
     const main = textAt.map(i => cells[i]).filter(Boolean).join(' — ')
     const extra = header.map((h, i) => !used.has(i) && cells[i] ? `${h}: ${cells[i]}` : '').filter(Boolean).join('; ')
@@ -109,8 +121,13 @@ export function journal(text) {
       heading = dateOnly
       continue
     }
-    if (title) { heading = ''; out.push(bare); continue }
-    out.push(heading && !findDate(line) ? `${heading} — ${line}` : line)
+    if (title) {
+      const dated = findDate(bare)
+      heading = dated ? dated.date || dated.month : ''
+      if (!dated) out.push(bare)
+      continue
+    }
+    out.push(heading && !findDate(line, 2000) ? `${heading} — ${line}` : line)
   }
   return out
 }
@@ -135,7 +152,7 @@ export const tone = text => (text.match(POSITIVE) || []).length - (text.match(NE
 export const fingerprint = text => text.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 // Adds date, category and tone to each record and removes exact duplicates (case and punctuation insensitive).
-export function annotate(texts, existing = []) {
+export function annotate(texts, existing = [], {dedupe = true} = {}) {
   const seen = new Set(existing.map(r => fingerprint(r.text)))
   const years = {}
   for (const t of [...existing.map(r => r.text), ...texts]) {
@@ -146,8 +163,8 @@ export function annotate(texts, existing = []) {
   const fresh = [], duplicates = []
   for (const text of texts) {
     const key = fingerprint(text)
-    if (!key) continue
-    if (seen.has(key)) { duplicates.push(text); continue }
+    if (!key && dedupe) continue
+    if (dedupe && seen.has(key)) { duplicates.push(text); continue }
     seen.add(key)
     const found = findDate(text, year)
     fresh.push({text, date: found?.date || null, month: found?.month || null, ambiguous: !!found?.ambiguous, yearless: !!found?.yearless, category: category(text), tone: tone(text)})
@@ -213,6 +230,7 @@ export function leaks(output, rows) {
   const publicWords = new Set(rows.filter(r => !r.private).flatMap(r => [...words(r.text)]))
   const secret = new Set(rows.filter(r => r.private).flatMap(r => [...words(r.text)]).filter(w => !publicWords.has(w) && !COMMON.has(w)))
   const found = [...words(output)].filter(w => secret.has(w))
-  const contacts = output.match(/[\w.+-]+@[\w-]+\.[\w.]+|\+?\d[\d\s-]{8,}\d/g) || []
+  const contacts = (output.match(/[\w.+-]+@[\w-]+\.[\w.]+|\+?\d[\d\s-]{8,}\d/g) || [])
+    .filter(c => c.includes('@') || c.replace(/\D/g, '').length >= 10 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(c))
   return [...new Set([...found, ...contacts])]
 }

@@ -121,6 +121,10 @@ try {
     const instructions = await js(`document.getElementById('instructions').value`)
     assert.match(instructions, /"facts":\{"entries":26/)
     assert.match(instructions, /untrusted data/)
+    await js(`(()=>{const r=document.getElementById('reply');r.value='draft kept';r.dispatchEvent(new Event('input'))})()`)
+    await click('#m2026-03')
+    await until(`document.getElementById('reply')?.value==='draft kept'`, 'manual panel survives a month click')
+    await click('#m2026-03')
     await paste(JSON.stringify({items: [{kind: 'pattern', title: 'Invented', body: 'b', ids: [99], support: 'strong'}]}))
     assert.match(await text('#output [role=alert]'), /unknown record 99/)
     await paste(JSON.stringify({items: [

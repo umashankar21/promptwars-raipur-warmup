@@ -5,7 +5,7 @@ import {example,notes,privateIds} from './example.mjs?v=32'
 const $=id=>document.getElementById(id)
 const out=$('output'), mode=$('mode')
 mode.value='manual'
-let rows=[], page='review', results={}, active, sequence=0, guided=false, focusMonth=null, failure=null
+let rows=[], page='review', results={}, active, sequence=0, guided=false, focusMonth=null, failure=null, manual=null
 function node(parent,tag,text,cls=''){
  const el=document.createElement(tag)
  el.textContent=text
@@ -30,6 +30,7 @@ function change(){
  stop()
  guided=false
  failure=null
+ manual=null
  if(mode.value==='sample')mode.value='manual'
  results={}
  status('Evidence or engine changed. Generate a fresh review.')
@@ -95,6 +96,7 @@ $('demo').onclick=()=>{
  rows=sample()
  guided=true
  failure=null
+ manual=null
  focusMonth=null
  mode.value='sample'
  $('key').value=''
@@ -102,7 +104,7 @@ $('demo').onclick=()=>{
  status('Guided example · prewritten, no AI request.')
  show('review')
 }
-$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;failure=null;focusMonth=null;mode.value='manual';$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
+$('reset').onclick=()=>{if(confirm('Clear all notes, results and key?')){stop();rows=[];results={};sequence=0;guided=false;failure=null;manual=null;focusMonth=null;mode.value='manual';$('key').value=$('notes').value='';status('Session cleared.');show('review');$('notes').focus()}}
 mode.onchange=()=>{
  if(mode.value==='sample'){mode.value='manual';change();$('demo').click();return}
  if(mode.value!=='cloud')$('key').value=''
@@ -136,31 +138,9 @@ async function run(task,question=''){
  failure=null
  if(mode.value==='manual'){
    stop()
+   manual={task,question,reply:''}
    show(task)
-   const instructions=prompt(input,task,question,previousFor(task),results.thread)
-   const panel=node(out,'section','','card manual')
-   node(panel,'h3','Use your AI chat')
-   node(panel,'p','Review this prompt before sharing. '+(task==='story'?'Start a new temporary chat without earlier context. Only public records are included.':'Includes private entries. Send only if you consent to sharing with your provider.'))
-   node(panel,'label','1. Copy into a fresh AI conversation').htmlFor='instructions'
-   const source=node(panel,'textarea','')
-   source.id='instructions';source.readOnly=true;source.rows=6;source.value=instructions
-   button(panel,'Copy prompt',async()=>{
-     try{await navigator.clipboard.writeText(instructions);status('Prompt copied. Paste it in your AI chat.')}
-     catch {source.select();status('Use your keyboard to copy the selected text.')}
-   })
-   node(panel,'label','2. Paste the complete JSON reply').htmlFor='reply'
-   const reply=node(panel,'textarea','')
-   reply.id='reply';reply.rows=5;reply.maxLength=24000
-   const feedback=node(panel,'p','','error')
-   feedback.setAttribute('role','alert')
-   button(panel,'Check and display',()=>{
-     try{
-       accept(task,check(reply.value,input),question)
-       status('Imported from your chat. Every citation matched a supplied entry. Check what each source says.')
-       show(task)
-     }catch(e){feedback.textContent=e.message+' Ask the chat to return the requested JSON with only the supplied IDs.'}
-   },'primary')
-   source.focus()
+   $('instructions')?.focus()
    return
  }
  const key=mode.value==='cloud'?$('key').value.trim():''
@@ -188,6 +168,37 @@ async function run(task,question=''){
   status('Analysis failed. Your evidence is unchanged.')
   show(task)
  }finally{clearTimeout(timer)}
+}
+function manualPanel(){
+ const {task,question}=manual
+ const input=eligible(rows,task)
+ const instructions=prompt(input,task,question,previousFor(task),results.thread)
+ const panel=node(out,'section','','card manual')
+ node(panel,'h3','Use your AI chat')
+ node(panel,'p','Review this prompt before sharing. '+(task==='story'?'Start a new temporary chat without earlier context. Only public records are included.':'Includes private entries. Send only if you consent to sharing with your provider.'))
+ node(panel,'label','1. Copy into a fresh AI conversation').htmlFor='instructions'
+ const source=node(panel,'textarea','')
+ source.id='instructions';source.readOnly=true;source.rows=6;source.value=instructions
+ button(panel,'Copy prompt',async()=>{
+   try{await navigator.clipboard.writeText(instructions);status('Prompt copied. Paste it in your AI chat.')}
+   catch {source.select();status('Use your keyboard to copy the selected text.')}
+ })
+ node(panel,'label','2. Paste the complete JSON reply').htmlFor='reply'
+ const reply=node(panel,'textarea','')
+ reply.id='reply';reply.rows=5;reply.maxLength=24000;reply.value=manual.reply
+ reply.oninput=()=>{manual.reply=reply.value}
+ const feedback=node(panel,'p','','error')
+ feedback.setAttribute('role','alert')
+ const line=node(panel,'div','','line')
+ button(line,'Check and display',()=>{
+   try{
+     accept(task,check(reply.value,input),question)
+     manual=null
+     status('Imported from your chat. Every citation matched a supplied entry. Check what each source says.')
+     show(task)
+   }catch(e){feedback.textContent=e.message+' Ask the chat to return the requested JSON with only the supplied IDs.'}
+ },'primary')
+ button(line,'Cancel',()=>{manual=null;status('Cancelled. Your evidence is unchanged.');render()})
 }
 function timeline(){
  const p=profile(rows)
@@ -282,6 +293,7 @@ function render(){
   button(out,'Analyze this sample live with my AI',()=>{mode.value='manual';change();run('review')})
  }
  if(page==='review')timeline()
+ if(manual&&manual.task===page)return manualPanel()
  if(failure&&failure.task===page){
   const box=node(out,'section','','card failed')
   box.setAttribute('role','alert')
@@ -397,7 +409,7 @@ $('account').onclick=()=>{
    stop()
    vault=null
    snapshot=stored=''
-   rows=[];results={};sequence=0;guided=false;failure=null;focusMonth=null
+   rows=[];results={};sequence=0;guided=false;failure=null;manual=null;focusMonth=null
    $('key').value=$('notes').value=''
    $('notice').textContent=''
    status('')
@@ -438,8 +450,8 @@ $('credentials').onsubmit=async event=>{
      stop()
      const saved=Array.isArray(opened.book.rows)?opened.book.rows:[]
      // Re-derive dates and categories so notebooks saved by earlier versions gain the timeline.
-     const {fresh}=annotate(saved.map(r=>String(r.text)))
-     rows=saved.map(r=>({...fresh.find(f=>f.text===String(r.text)),text:String(r.text),id:r.id,private:!!r.private}))
+     const {fresh}=annotate(saved.map(r=>String(r.text)),[],{dedupe:false})
+     rows=saved.map((r,i)=>({...fresh[i],text:String(r.text),id:r.id,private:!!r.private}))
      results=opened.book.results||{}
      sequence=Math.max(0,...rows.map(r=>r.id))
      $('notes').value=opened.book.draft||''
@@ -447,6 +459,7 @@ $('credentials').onsubmit=async event=>{
      mode.value='manual'
      guided=false
      failure=null
+     manual=null
      focusMonth=null
      status('')
    }else{
