@@ -1,19 +1,19 @@
-import {attachYearweave} from './yearweave.mjs?v=44'
-import {setupEcho} from './echo.mjs?v=45'
-import {renderWrapped} from './wrapped.mjs?v=44'
-import {renderVision} from './vision.mjs'
-import {renderBook} from './book.mjs'
-import {renderTracker} from './tracker.mjs'
-import {renderPulse} from './pulse.mjs'
-import {renderStoryStudio} from './storystudio.mjs'
-import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=41'
-import {annotate, profile} from './data.mjs?v=41'
-import {generate, clearModelCache} from './ai.mjs?v=45'
-import {example, notes, privateIds} from './example.mjs?v=41'
+import {attachYearweave} from './yearweave.mjs?v=46'
+import {setupEcho} from './echo.mjs?v=46'
+import {renderWrapped} from './wrapped.mjs?v=46'
+import {renderVision} from './vision.mjs?v=46'
+import {renderBook} from './book.mjs?v=46'
+import {renderTracker} from './tracker.mjs?v=46'
+import {renderPulse} from './pulse.mjs?v=46'
+import {renderStoryStudio} from './storystudio.mjs?v=46'
+import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=46'
+import {annotate, profile} from './data.mjs?v=46'
+import {generate, clearModelCache} from './ai.mjs?v=46'
+import {example, notes, privateIds} from './example.mjs?v=46'
 
-import {createBook, openBook, seal} from './vault.mjs?v=41'
+import {createBook, openBook, seal} from './vault.mjs?v=46'
 
-import {$, node, button, status} from './dom.mjs'
+import {$, node, button, status} from './dom.mjs?v=46'
 const morph = attachYearweave($('yearweave'))
 const echo = setupEcho({show, analyze: () => $('review').click(), demo: () => $('demo').click()})
 const out = $('output'), mode = $('mode')

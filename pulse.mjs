@@ -1,5 +1,5 @@
-import {$, node, button} from './dom.mjs'
-import {growthMetrics} from './data.mjs?v=41'
+import {$, node, button} from './dom.mjs?v=46'
+import {growthMetrics} from './data.mjs?v=46'
 
 export function renderPulse({out, guided, rows, results, run, evidence, state}) {
   const gm = growthMetrics(rows, state.goals, state.activities)

@@ -1,4 +1,4 @@
-import {$} from './dom.mjs'
+import {$} from './dom.mjs?v=46'
 
 const prompts = {
   win: ['What made you proud?', 'A small thing I finally did was…'],

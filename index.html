@@ -6,14 +6,21 @@
 <meta name="yearleaf-api" content="https://yearleaf-seven.vercel.app/api/analyze">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://yearleaf-seven.vercel.app; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Yearleaf — Year in review</title>
-<link rel="stylesheet" href="style.css?v=44">
-<script type="module" src="app.mjs?v=45"></script>
-<link rel="stylesheet" href="echo.css?v=45">
+<link rel="stylesheet" href="style.css?v=46">
+<script type="module" src="app.mjs?v=46"></script>
+<link rel="modulepreload" href="dom.mjs?v=46">
+<link rel="modulepreload" href="core.mjs?v=46">
+<link rel="modulepreload" href="data.mjs?v=46">
+<link rel="modulepreload" href="ai.mjs?v=46">
+<link rel="modulepreload" href="echo.mjs?v=46">
+<link rel="modulepreload" href="yearweave.mjs?v=46">
+<link rel="stylesheet" href="echo.css?v=46">
 </head>
 <body>
+<a class="skip" href="#main">Skip to main content</a>
 <header><button id="home" aria-label="Yearleaf home"><i></i> Yearleaf</button>
 <button id="reset" hidden>Start over</button><button id="erase" hidden>Delete notebook</button><button id="save" hidden>Save</button><button id="account">My notebook</button></header>
-<main>
+<main id="main" tabindex="-1">
 <section id="landing">
 <div class="hero glass">
 <div class="copy"><small><b></b> YEAR IN REVIEW</small>

@@ -1,6 +1,7 @@
 // Browser journey test without dependencies: static server + headless Chrome over the DevTools protocol.
 // Run: node e2e.mjs   (CHROME=/path/to/chrome, SHOTS=dir for screenshots, BASE=deployed URL to test a live site)
 import {createServer} from 'node:http'
+import {existsSync} from 'node:fs'
 import {readFile, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {spawn} from 'node:child_process'
 import {tmpdir} from 'node:os'
@@ -9,7 +10,7 @@ import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 
 const root = dirname(fileURLToPath(import.meta.url))
-const chromePath = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p)
+const chromePath = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => existsSync(p))
 const types = {'.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css'}
 // The real hosted endpoint runs locally against a mocked Gemini API. No key or network call to Google is involved.
 process.env.GEMINI_API_KEY = 'e2e-placeholder-not-a-key'

@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=41'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=46'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
@@ -14,7 +14,9 @@ async function call(path, key, signal, body, fetcher) {
   if (response.ok) return response.json()
   const reason = {400: 'Gemini rejected the request (400). Check the key is a Gemini API key.', 401: 'Gemini rejected the key (401).', 403: 'This key cannot use Gemini (403). Check API restrictions.',
     404: 'The selected Gemini model is unavailable (404).', 429: 'Gemini quota reached (429). Wait a minute, try fewer entries, or use your AI chat.'}[response.status]
-  throw Object.assign(Error(reason || `Gemini is busy (${response.status}). Try again shortly.`), {status: response.status})
+  // Google's own error text is kept for server logs only (it never contains the key, which travels in a header).
+  const detail = typeof response.json === 'function' ? String((await response.json().catch(() => null))?.error?.message || '').slice(0, 300) : ''
+  throw Object.assign(Error(reason || `Gemini is busy (${response.status}). Try again shortly.`), {status: response.status, detail})
 }
 
 const version = name => name.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] || '0'
@@ -57,6 +59,7 @@ export async function gemini(key, {system, user}, signal, fetcher = fetch, prefe
   const list = await candidates(key, signal, fetcher, preferred)
   const deadline = Date.now() + totalMs
   let last
+  const trail = []
   for (const name of list) {
     const remaining = deadline - Date.now()
     if (remaining < 4000) break
@@ -83,6 +86,7 @@ export async function gemini(key, {system, user}, signal, fetcher = fetch, prefe
       // A 400 that survives the no-thinking retry is usually one model rejecting the schema or config; try the next model. A bad key fails on every model and still surfaces the 400.
       if (!slow && !FALLBACK.has(e.status) && e.status !== 400) throw e
       if (e.status === 404) models.set(key, models.get(key).filter(m => m !== name))
+      trail.push(name.replace('models/', '') + ': ' + (slow ? 'timeout' : e.status + (e.detail ? ' ' + e.detail : '')))
       last = slow ? Error('Gemini took too long to answer. Try again or use fewer entries.') : e
       continue
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort) }
@@ -93,7 +97,7 @@ export async function gemini(key, {system, user}, signal, fetcher = fetch, prefe
     if (!raw) throw Error('Gemini returned an empty answer' + (candidate?.finishReason ? ' (' + candidate.finishReason + ')' : '') + '. Try again.')
     return Object.assign(new String(raw), {model: name.replace('models/', '')})
   }
-  throw last || Error('No Gemini model answered in time. Try again shortly.')
+  throw Object.assign(last || Error('No Gemini model answered in time. Try again shortly.'), {trail})
 }
 
 async function onDevice({system, user}, signal) {

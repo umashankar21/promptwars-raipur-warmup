@@ -23,6 +23,8 @@ aside h2,h3{font-size:26px;overflow-wrap:anywhere}
 button,.upload,input,textarea,select{font:inherit;color:inherit;background:white;border:1px solid #91a397;border-radius:10px;padding:10px 13px;max-width:100%}
 button,.upload{cursor:pointer;font-size:14px;font-weight:620;min-height:44px}
 button:hover,.upload:hover,.chip{background:#eef3e5}
+.skip{position:absolute;left:12px;top:-60px;z-index:20;background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;text-decoration:none}.skip:focus{top:12px}
+main:focus{outline:none}
 :focus-visible,.upload:focus-within{outline:3px solid #b65318;outline-offset:3px}
 label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
 textarea,select,input:not([type=checkbox]){display:block;width:100%;font-size:16px}

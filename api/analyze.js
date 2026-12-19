@@ -1,8 +1,8 @@
 // Yearleaf hosted analysis (Vercel Node.js function, Web Request/Response handlers).
 // Holds GEMINI_API_KEY server-side. Accepts structured records only, never a free-form prompt, so it cannot act as an open Gemini proxy.
-import {generate} from '../ai.mjs?v=45'
-import {annotate} from '../data.mjs?v=41'
-import {LIMITS} from '../core.mjs?v=41'
+import {generate} from '../ai.mjs?v=46'
+import {annotate} from '../data.mjs?v=46'
+import {LIMITS} from '../core.mjs?v=46'
 
 const TASKS = new Set(['review', 'ask', 'plan', 'story', 'wrapped', 'vision', 'book', 'pulse'])
 const DEFAULT_ORIGINS = ['https://umashankar21.github.io']
@@ -86,6 +86,8 @@ export async function POST(request, {fetcher = fetch, key = process.env.GEMINI_A
     const out = await generate({...input, engine: 'gemini', key, model: process.env.GEMINI_MODEL, signal: controller.signal, fetcher})
     return reply(out, 200, headers)
   } catch (e) {
+    // Operator log: which models failed and why. No records, questions or key are logged.
+    console.error(JSON.stringify({task: input.task, records: input.rows?.length, error: String(e.message).slice(0, 200), trail: e.trail || []}).replace(/AIza[\w-]+/g, '[key]'))
     const message = controller.signal.aborted ? 'Analysis timed out. Try fewer entries.' : String(e.message || 'Analysis failed.').replace(/AIza[\w-]+/g, '[key]')
     return reply({error: message}, /quota/.test(message) ? 429 : 502, headers)
   } finally { clearTimeout(timer) }

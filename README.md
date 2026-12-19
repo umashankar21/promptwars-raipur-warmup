@@ -2,9 +2,21 @@
 
 PromptWars Raipur warm-up. [Open the app](https://yearleaf-seven.vercel.app/) (live Gemini, no key needed) · [GitHub Pages mirror](https://umashankar21.github.io/promptwars-raipur-warmup/)
 
+## Chosen vertical
+
+**Year-in-Review Analyst** (PromptWars Raipur warm-up). A GenAI assistant that turns a person’s or team’s records (journal notes, calendar exports, expense or activity CSVs, project logs, retrospectives) into an honest, evidence-backed reflection: patterns, turning points and blind spots, each tied to specific entries, with a plain admission when evidence is thin. You can ask anything about the year, challenge or reshape conclusions, turn findings into a realistic plan, and share a story that leaves out everything marked private.
+
+## Approach and logic
+
+- **Facts before interpretation.** Parsing, date normalisation, de-duplication, month coverage, gaps and keyword tone are computed deterministically in the browser (`data.mjs`). The model receives these facts plus the records and never has to guess counts.
+- **Generative AI is the analytical engine.** Gemini Flash (via a key-protected Vercel function, your own key, the browser’s on-device model, or a copy-paste prompt) returns typed findings with supporting ids, counter-evidence ids, an uncertainty note and follow-up questions, constrained by a JSON schema.
+- **Trust but verify.** Every citation is checked against the records actually sent; one automatic repair, then a recoverable error. Support is downgraded to “limited” below two sources, and the profile’s caveats (few entries, empty months, undated entries) travel with every request.
+- **Decisions follow context.** The selected task, approved insights, earlier questions and challenges, privacy choices and month filters decide what is sent and how results are framed; story and booklet exports re-check for private words and contact details.
+- **Bounded and recoverable.** Model fallback (busy, retired or rejecting models) within a fixed time budget, cancellation, rate limits and clear retry paths.
+
 ## Echo
 
-Select **Start my review** to turn the cover mesh into Echo. Choose a starting point or attach a file. Echo’s opening questions are local prompts tailored to the selected topic and date coverage. Adding a memory does not trigger an AI call. **Evidence** opens source privacy and engine controls. **Workspace** opens the reflection and planning tools. Use Escape to close either drawer.
+Select **Start my review** to turn the cover mesh into Echo. Choose a starting point or attach a file. Echo’s opening questions are local prompts tailored to the selected topic and date coverage. Adding a memory does not trigger an AI call. **Evidence** sits inline in the conversation: it opens with your first entries (sources, privacy, engine and Analyze) and folds away when insights arrive. **Workspace** opens the reflection and planning tools; Escape closes it.
 
 ## A fable for your year
 
@@ -51,11 +63,11 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 
 ### Verification status (19 Dec 2026)
 
-- `node --test test.mjs`: 34 pass. The 16 browser scenarios passed in Playwright with simulated AI, including Echo onboarding, drawer navigation and fable selection. Run `node e2e.mjs` for the Chrome journey. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. An earlier automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
+- `node --test test.mjs`: 35 pass (about 80% line coverage with `npm run test:coverage`). `node e2e.mjs`: 16 headless-Chrome steps pass with simulated AI, including Echo onboarding, inline evidence, Workspace navigation and the fable reveal; with `BASE` set, the same journey passes on both live sites. `node perf.mjs` fails if profiling 150 entries exceeds a 16 ms p95 budget. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. An earlier automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
 - AI in automated tests is **mocked** (fake Gemini responses); no test calls Google.
 - One **live** Gemini run used the fictional sample (24 public entries) on a non-public staged build: review, Wrapped and Vision Book returned valid, citation-checked results in 13–35 s; vision, plan, pulse, story and ask timed out at the 55 s server cap in that run (an earlier run completed pulse in 8 s and story in 33 s). Gemini latency is the main known limitation; the app shows a recoverable error with retry or the copy-paste route.
 
-## Privacy and assumptions
+## Assumptions, privacy and limits
 
 Private means excluded from the story always, and from AI requests unless you opt in. Gemini requests send included entries to Google; private entries only when you opt in. Use on-device mode for offline analysis. The app uses no database or analytics. Browser keys are visible to the browser user, so never use a shared production credential. Google quotas and fees may apply. Use only records you are authorized to process.
 
@@ -63,7 +75,7 @@ Assumes one year per batch, at most 150 entries and 32,000 characters. CSV files
 
 ## Development
 
-No dependencies or build. Run **python3 -m http.server 8000** and open http://localhost:8000. Run **node --test test.mjs** for parsing, statistics, citation, privacy, mocked Gemini and notebook tests. Run **node e2e.mjs** for the browser journey in headless Chrome (sample, month filter, evidence, manual AI chat, challenge, story privacy, import, error recovery, keyboard, notebook and 375 px layout). Set CHROME to the browser path if needed, or BASE to test the deployed site. Deploy the repository root on main with GitHub Pages.
+No dependencies or build. Run **python3 -m http.server 8000** and open http://localhost:8000. `npm test`, `npm run test:coverage`, `npm run e2e`, `npm run perf` and `npm run check` (all three) wrap the same commands, and GitHub Actions (`.github/workflows/ci.yml`) runs unit tests with coverage, the performance check and the browser journey on every push to main. Run **node --test test.mjs** for parsing, statistics, citation, privacy, mocked Gemini and notebook tests. Run **node e2e.mjs** for the browser journey in headless Chrome (sample, month filter, evidence, manual AI chat, challenge, story privacy, import, error recovery, keyboard, notebook and 375 px layout). Set CHROME to the browser path if needed, or BASE to test the deployed site. Deploy the repository root on main with GitHub Pages.
 
 ## Hosted AI (Vercel)
 

@@ -16,4 +16,6 @@ for (const count of [25, 150]) {
   }
   times.sort((a,b) => a-b)
   console.log(process.version, count, 'entries, ms', {median:times[99].toFixed(3), p95:times[189].toFixed(3)})
+  // Budget: profiling a full 150-entry year must stay far below one animation frame, even on a slow CI runner.
+  if (times[189] > 16) throw Error(`Performance budget exceeded: p95 ${times[189].toFixed(2)} ms for ${count} entries`)
 }

@@ -90,7 +90,9 @@ test('profile finds gaps, tone shifts and coverage caveats',()=>{
  assert.equal(p.shifts[0].direction,'dipped')
  assert.equal(p.months[1].mood,'strained')
  assert.ok(p.warnings.some(w=>/2025, 2026/.test(w)))
- assert.ok(p.warnings.some(w=>/no recognisable date/.test(w)))
+ assert.ok(p.warnings.some(w=>/no recognisable date/.test(w)),'undated evidence is admitted')
+ assert.ok(p.warnings.some(w=>/tentative/.test(w)),'thin evidence is admitted')
+ assert.ok(p.warnings.some(w=>/tentative/.test(w)),'thin evidence is admitted')
  assert.ok(p.warnings.some(w=>/Only 5 entries/.test(w)))
 })
 test('facts sent with a story are computed from public entries only',()=>{
@@ -406,4 +408,17 @@ test('Card export is limited to built-in artwork and editorial text', () => {
     assert.doesNotMatch(cardSVG(tale),/dental|Pune|Raipur|<script|href=|Source [0-9]/)
   }
   assert.throws(()=>cardSVG({...tales[0],name:'private data'}),/Unknown fable/)
+})
+
+test('expense and activity CSVs keep amount, category and date for the analyst',()=>{
+ const csv='date,amount,category,description\n2026-01-04,1200,Rent,January rent\n15/03/2026,-89.50,Food,"Dinner, team offsite"\n2026-07-02,450,Travel,Train to Pune\n,30,Misc,No date given'
+ const lines=parse(csv)
+ assert.equal(lines.length,4)
+ assert.equal(lines[1],'15/03/2026 · Food — Dinner, team offsite; amount: -89.50','quoted comma stays inside the description')
+ const {fresh}=annotate(lines)
+ assert.deepEqual(fresh.map(r=>r.month),['2026-01','2026-03','2026-07',null])
+ const p=profile(fresh.map((r,i)=>({...r,id:i+1})))
+ assert.equal(p.undated,1)
+ assert.ok(p.warnings.some(w=>/no recognisable date/.test(w)),'undated evidence is admitted')
+ assert.ok(p.warnings.some(w=>/tentative/.test(w)),'thin evidence is admitted')
 })

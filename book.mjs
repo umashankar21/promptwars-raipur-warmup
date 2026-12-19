@@ -1,5 +1,5 @@
-import {$, node, button} from './dom.mjs'
-import {leaks} from './data.mjs?v=41'
+import {$, node, button} from './dom.mjs?v=46'
+import {leaks} from './data.mjs?v=46'
 
 
 export function renderBook({out, rows, guided, render, run, evidence, byId, bookChapters, state}) {
