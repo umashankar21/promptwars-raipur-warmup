@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {parse,eligible,prompt,promptParts,validate,check} from './core.mjs'
 import {findDate,annotate,profile,facts,leaks,table,growthMetrics} from './data.mjs'
-import {generate,pickModel} from './ai.mjs'
+import {generate,pickModel,rankModels} from './ai.mjs'
 import {POST,readBody,limited} from './api/analyze.js'
 import {example,notes,privateIds} from './example.mjs'
 import {createBook,openBook,seal} from './vault.mjs'
@@ -157,6 +157,35 @@ test('model choice prefers stable Flash, then alias, preview and lite',()=>{
  assert.equal(pickModel(m('gemini-2.0-flash-lite')),'models/gemini-2.0-flash-lite')
  assert.equal(pickModel(m('gemini-2.5-flash','gemini-2.5-pro'),'gemini-2.5-pro'),'models/gemini-2.5-pro')
  assert.throws(()=>pickModel(m('gemini-2.5-pro')),/No Gemini Flash/)
+})
+test('overloaded or retired models fall back to the next candidate; thinking budget is optional',async()=>{
+ const list=['gemini-3.0-flash','gemini-2.5-flash','gemini-flash-latest','gemini-3.0-flash-lite'].map(n=>({name:'models/'+n,supportedGenerationMethods:['generateContent']}))
+ assert.deepEqual(rankModels(list),['models/gemini-3.0-flash','models/gemini-2.5-flash','models/gemini-flash-latest','models/gemini-3.0-flash-lite'])
+ const make=plan=>{const calls=[];return {calls,fetcher:async(url,options)=>{
+  calls.push({url,body:options.body&&JSON.parse(options.body)})
+  if(url.includes('/models?'))return {ok:true,json:async()=>({models:list})}
+  const step=plan.shift()
+  if(typeof step==='number')return {ok:false,status:step}
+  return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:step}]}}]})}
+ }}}
+ const good=reply([{title:'t',body:'b',ids:[1]}])
+ const busy=make([503,good])
+ const out=await generate(live(busy.fetcher,{key:'fallback-key'}))
+ assert.equal(out.items[0].title,'t')
+ assert.deepEqual(busy.calls.filter(c=>c.body).map(c=>c.url.match(/models\/([^:]+)/)[1]),['gemini-3.0-flash','gemini-2.5-flash'])
+ assert.equal(busy.calls[1].body.generationConfig.thinkingConfig.thinkingBudget,512)
+ const retired=make([404,good,good])
+ await generate(live(retired.fetcher,{key:'retired-key'}))
+ await generate(live(retired.fetcher,{key:'retired-key'}))
+ const used=retired.calls.filter(c=>c.body).map(c=>c.url.match(/models\/([^:]+)/)[1])
+ assert.deepEqual(used,['gemini-3.0-flash','gemini-2.5-flash','gemini-2.5-flash'],'404 model is dropped for later calls')
+ const noThinking=make([400,good])
+ await generate(live(noThinking.fetcher,{key:'thinking-key'}))
+ const posts=noThinking.calls.filter(c=>c.body)
+ assert.ok(posts[0].body.generationConfig.thinkingConfig&&!posts[1].body.generationConfig.thinkingConfig)
+ assert.equal(posts[0].url,posts[1].url)
+ await assert.rejects(generate(live(make([503,503,503]).fetcher,{key:'all-busy'})),/busy \(503\)/)
+ await assert.rejects(generate(live(make([401]).fetcher,{key:'bad-auth'})),/rejected the key/)
 })
 test('Gemini failures surface as specific, recoverable errors',async()=>{
  await assert.rejects(generate(live(fakeGemini([],429).fetcher)),/quota/)

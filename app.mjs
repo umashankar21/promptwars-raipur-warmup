@@ -1,9 +1,9 @@
-import {parse, eligible, prompt, check, LIMITS, CHAPTERS, LAYOUTS, PALETTES, MOTIFS} from './core.mjs?v=34'
-import {annotate, profile, leaks, growthMetrics} from './data.mjs?v=34'
-import {generate} from './ai.mjs?v=34'
-import {example, notes, privateIds} from './example.mjs?v=34'
-import {motifArt, MOTIF_LABELS, PALETTE_LABELS, readPhotoFile} from './studio.mjs?v=34'
-import {createBook, openBook, seal} from './vault.mjs?v=34'
+import {parse, eligible, prompt, check, LIMITS, CHAPTERS, LAYOUTS, PALETTES, MOTIFS} from './core.mjs?v=35'
+import {annotate, profile, leaks, growthMetrics} from './data.mjs?v=35'
+import {generate} from './ai.mjs?v=35'
+import {example, notes, privateIds} from './example.mjs?v=35'
+import {motifArt, MOTIF_LABELS, PALETTE_LABELS, readPhotoFile} from './studio.mjs?v=35'
+import {createBook, openBook, seal} from './vault.mjs?v=35'
 
 const $ = id => document.getElementById(id)
 const out = $('output'), mode = $('mode')
@@ -61,6 +61,8 @@ function selectField(parent, options, value, ariaLabel, onChange) {
 }
 
 function status(message) { $('status').textContent = message }
+// In the guided sample every task returns prewritten text, so buttons must not claim AI.
+const act = (live, what) => guided ? 'Show prewritten ' + what : live
 function stop() {
   active?.abort()
   active = null
@@ -418,7 +420,7 @@ function renderWrapped() {
   timeline()
   const slides = results.wrapped || []
   if (!slides.length) {
-    button(out, 'Generate Year Wrapped', () => run('wrapped'), 'primary')
+    button(out, act('Generate Year Wrapped', 'Wrapped'), () => run('wrapped'), 'primary')
     return
   }
   const idx = Math.min(wrappedSlide, slides.length - 1)
@@ -442,7 +444,7 @@ function renderVision() {
   const bar = node(out, 'div', '', 'studio-bar')
   node(bar, 'p', `${approvedInsights.length} approved insights · ${goals.length} tracked goals feeding your board.`)
   const actions = node(bar, 'div', '', 'line')
-  button(actions, boardTiles.length ? 'Regenerate with AI' : 'Generate Vision Board', () => run('vision'), 'primary')
+  button(actions, act(boardTiles.length ? 'Regenerate with AI' : 'Generate Vision Board', 'board'), () => run('vision'), 'primary')
   button(actions, '+ Add tile', () => {
     const t = {id: uid('tile'), title: 'New aspiration', body: 'Describe the rhythm or outcome you want to build.', layout: 'compact', palette: 'linen', motif: 'spark', photoDataUrl: '', ids: [], linkedGoalId: ''}
     boardTiles = [t, ...boardTiles]; editingTileId = t.id; render()
@@ -509,12 +511,24 @@ function renderBook() {
   const bar = node(out, 'div', '', 'studio-bar')
   node(bar, 'p', 'Five connected chapters from reflection to the year ahead.')
   const actions = node(bar, 'div', '', 'line')
-  button(actions, bookChapters.length ? 'Redraft with AI' : 'Draft Vision Book', () => run('book'), 'primary')
+  button(actions, act(bookChapters.length ? 'Redraft with AI' : 'Draft Vision Book', 'book'), () => run('book'), 'primary')
   if (bookChapters.length) {
-    const md = bookChapters.map((c, i) => `## ${i + 1}. ${c.title}\n\n${c.body}`).join('\n\n')
+    // Built from the current chapters at click time so unsaved edits are exported and checked.
+    const booklet = () => '# Yearleaf Vision Book\n\n' + bookChapters.map((c, i) => `## ${i + 1}. ${c.title}\n\n${c.body}`).join('\n\n')
     const dl = node(actions, 'a', 'Export booklet (.md)')
     dl.download = 'yearleaf-vision-book.md'
-    dl.href = 'data:text/markdown;charset=utf-8,' + encodeURIComponent('# Yearleaf Vision Book\n\n' + md)
+    dl.href = '#'
+    dl.onclick = e => {
+      const md = booklet(), found = leaks(md, rows)
+      if (found.length && !confirm('The booklet contains private details (' + found.join(', ') + '). Download anyway?')) { e.preventDefault(); return }
+      dl.href = 'data:text/markdown;charset=utf-8,' + encodeURIComponent(md)
+    }
+    // The booklet is meant to leave the device, so it gets the same private-word and contact check as the story.
+    const found = leaks(booklet(), rows)
+    if (found.length) {
+      const warn = node(bar, 'p', 'Privacy check: the booklet mentions ' + found.join(', ') + ', which appears only in private entries or looks like contact details. Edit the chapters before sharing.', 'error')
+      warn.setAttribute('role', 'alert')
+    } else node(bar, 'p', 'Privacy check passed: no words unique to private entries, emails or phone numbers.', 'hint')
   }
   if (!bookChapters.length) {
     const empty = node(out, 'div', '', 'empty')
@@ -533,8 +547,10 @@ function renderBook() {
   node(spread, 'small', (names[activeCh.chapter] || activeCh.chapter).toUpperCase() + (activeCh.edited ? ' · EDITED BY YOU' : ''))
   const titleIn = node(spread, 'input'); titleIn.value = activeCh.title; titleIn.setAttribute('aria-label', 'Chapter title')
   titleIn.oninput = () => { activeCh.title = titleIn.value; activeCh.edited = true }
+  titleIn.onchange = () => render()
   const bodyIn = node(spread, 'textarea'); bodyIn.rows = 5; bodyIn.value = activeCh.body; bodyIn.setAttribute('aria-label', 'Chapter narrative')
   bodyIn.oninput = () => { activeCh.body = bodyIn.value; activeCh.edited = true }
+  bodyIn.onchange = () => render()
   if (activeCh.ids?.length) evidence(spread, {ids: activeCh.ids})
   const navLine = node(spread, 'div', '', 'line')
   const idx = bookChapters.indexOf(activeCh)
@@ -605,7 +621,7 @@ function renderPulse() {
   const gm = growthMetrics(rows, goals, activities)
   const bar = node(out, 'div', '', 'studio-bar')
   node(bar, 'p', 'Self-comparison only: measures your change against your own earlier baseline. Never ranked against external benchmarks.')
-  button(bar, results.pulse ? 'Refresh Growth Pulse' : 'Generate Growth Pulse', () => run('pulse'), 'primary')
+  button(bar, act(results.pulse ? 'Refresh Growth Pulse' : 'Generate Growth Pulse', 'Growth Pulse'), () => run('pulse'), 'primary')
 
   const compare = node(out, 'div', '', 'pulse-compare animate-in')
   for (const [labelText, value, sub] of [
@@ -634,7 +650,7 @@ function renderStoryStudio() {
   node(bar, 'p', `${publicCount} public entries eligible. Private records and AI chat history are strictly excluded.`)
   const controls = node(bar, 'div', '', 'line')
   selectField(controls, [['ivory', 'Theme: Ivory'], ['forest', 'Theme: Forest'], ['terracotta', 'Theme: Terracotta']], storyTheme, 'Story visual theme', v => { storyTheme = v; render() })
-  button(controls, results.story ? 'Regenerate story' : 'Create story', () => run('story'), 'primary')
+  button(controls, act(results.story ? 'Regenerate story' : 'Create story', 'story'), () => run('story'), 'primary')
   if (!results.story) return
 
   const spread = node(out, 'div', '', `story-spread ${storyTheme}`)
@@ -688,6 +704,9 @@ function render() {
   $('hostedOption').disabled = !hostedEndpoint
   $('engine').textContent = guided ? 'Prewritten walkthrough. Editing a source exits example mode.' : mode.value === 'manual' ? 'Copy a prepared prompt into your AI chat, then paste the response back.' : mode.value === 'local' ? 'Requires a browser with an installed Prompt API model. No upload.' : mode.value === 'hosted' ? 'Live Gemini analysis through Yearleaf. No key needed. Entries are sent to Google for this request only and are not stored.' : 'Live analysis with Gemini Flash using your key.'
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', String(page === b.dataset.page)))
+  // Keep the current tab visible when the tab row scrolls horizontally on narrow screens (no vertical page jump).
+  const tabs = document.querySelector('nav[aria-label="Review sections"]'), currentTab = tabs?.querySelector('[aria-current=true]')
+  if (tabs && currentTab && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, currentTab.offsetLeft - tabs.offsetLeft - 16)
   if (out.getAttribute('aria-busy')) return
   out.replaceChildren()
   if (!rows.length && page !== 'tracker') {
@@ -739,7 +758,7 @@ function render() {
     for (const t of results.thread || []) { if (t.question !== results.question) node(out, 'p', 'Earlier: ' + t.question, 'hint') }
     if (results.question) node(out, 'p', 'You asked: ' + results.question, 'asked')
   }
-  if (page !== 'ask' && !results[page]) button(out, ({review: 'Analyze entries', plan: 'Build my plan'})[page], () => run(page), 'primary')
+  if (page !== 'ask' && !results[page]) button(out, act(({review: 'Analyze entries', plan: 'Build my plan'})[page], page === 'plan' ? 'plan' : 'insights'), () => run(page), 'primary')
 
   for (const item of results[page] || []) {
     const card = node(out, 'section', '', 'card animate-in')
@@ -781,7 +800,7 @@ function render() {
   if (results[page]) {
     const line = node(out, 'div', '', 'line')
     if (page === 'review') button(line, 'Ask a follow-up', () => show('ask'))
-    button(line, page === 'plan' ? 'Open Tracker →' : 'Build my plan →', () => page === 'plan' ? show('tracker') : run('plan'), 'primary')
+    button(line, page === 'plan' ? 'Open Tracker →' : act('Build my plan →', 'plan →'), () => page === 'plan' ? show('tracker') : run('plan'), 'primary')
   }
 }
 
@@ -832,7 +851,7 @@ $('save').onclick = async () => {
     stored = encrypted
     snapshot = data
     notice('Saved on this browser. Lock when you finish.')
-  } catch { notice('Save failed. Check storage space or changes in another tab.') }
+  } catch (e) { notice(e?.name === 'QuotaExceededError' ? 'Save failed: browser storage is full. Remove some board photos and save again.' : 'Save failed. Check storage space or changes in another tab.') }
 }
 $('account').onclick = () => {
   if (vault) {

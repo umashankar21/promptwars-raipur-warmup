@@ -1,4 +1,4 @@
-import {calendar, delimited, journal, facts, growthMetrics} from './data.mjs?v=34'
+import {calendar, delimited, journal, facts, growthMetrics} from './data.mjs?v=35'
 
 export const LIMITS = {chars: 32000, entries: 150}
 

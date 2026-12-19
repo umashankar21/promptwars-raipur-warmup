@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=34'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=35'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
@@ -13,48 +13,74 @@ async function call(path, key, signal, body, fetcher) {
   if (response.ok) return response.json()
   const reason = {400: 'Gemini rejected the request (400). Check the key is a Gemini API key.', 401: 'Gemini rejected the key (401).', 403: 'This key cannot use Gemini (403). Check API restrictions.',
     404: 'The selected Gemini model is unavailable (404).', 429: 'Gemini quota reached (429). Wait a minute, try fewer entries, or use your AI chat.'}[response.status]
-  throw Error(reason || `Gemini returned ${response.status}. Try again shortly.`)
+  throw Object.assign(Error(reason || `Gemini is busy (${response.status}). Try again shortly.`), {status: response.status})
 }
 
 const version = name => name.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] || '0'
-const newest = list => [...list].sort((a, b) => version(b.name).localeCompare(version(a.name), undefined, {numeric: true}))[0]
+const byVersion = list => [...list].sort((a, b) => version(b.name).localeCompare(version(a.name), undefined, {numeric: true}))
 
-// Prefers the newest stable Flash, then the rolling alias, then preview and lite variants. Cached per key.
-export function pickModel(list, preferred) {
+// Candidate order: pinned model, stable Flash (newest first), the rolling alias, previews, then lite. A later candidate is used when an earlier one is retired or overloaded.
+export function rankModels(list, preferred) {
   const usable = list.filter(m => m.supportedGenerationMethods?.includes('generateContent'))
-  if (preferred && usable.some(m => m.name === 'models/' + preferred)) return 'models/' + preferred
-  const choice = newest(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash$/.test(m.name)))
-    || usable.find(m => m.name === 'models/gemini-flash-latest')
-    || newest(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash-preview/.test(m.name)))
-    || newest(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash-lite$/.test(m.name)))
-  if (!choice) throw Error('No Gemini Flash model is available for this key.')
-  return choice.name ?? choice
+  const names = [
+    ...(preferred && usable.some(m => m.name === 'models/' + preferred) ? ['models/' + preferred] : []),
+    ...byVersion(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash$/.test(m.name))).map(m => m.name),
+    ...usable.filter(m => m.name === 'models/gemini-flash-latest').map(m => m.name),
+    ...byVersion(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash-preview/.test(m.name))).map(m => m.name),
+    ...byVersion(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash-lite$/.test(m.name))).map(m => m.name)
+  ]
+  const ranked = [...new Set(names)]
+  if (!ranked.length) throw Error('No Gemini Flash model is available for this key.')
+  return ranked
 }
+export const pickModel = (list, preferred) => rankModels(list, preferred)[0]
 
-async function model(key, signal, fetcher, preferred) {
-  if (models.has(key)) return models.get(key)
-  const {models: list = []} = await call('models?pageSize=200', key, signal, null, fetcher)
-  const name = pickModel(list, preferred)
-  models.set(key, name)
-  return name
+async function candidates(key, signal, fetcher, preferred) {
+  if (!models.has(key)) {
+    const {models: list = []} = await call('models?pageSize=200', key, signal, null, fetcher)
+    models.set(key, rankModels(list, preferred))
+  }
+  return models.get(key)
 }
 
 const STOPS = {SAFETY: 'Gemini stopped for safety reasons. Remove sensitive entries and retry.', RECITATION: 'Gemini stopped to avoid quoting a source. Try again.',
   MAX_TOKENS: 'The answer was cut off before it finished. Try fewer entries or a narrower question.', PROHIBITED_CONTENT: 'Gemini declined this content. Remove sensitive entries and retry.'}
+const FALLBACK = new Set([404, 429, 500, 502, 503, 504])
+const ATTEMPTS = 3
 
+// Tries up to three candidate models. A model that is retired (404) is dropped for this key; an overloaded one is skipped for this call.
 export async function gemini(key, {system, user}, signal, fetcher = fetch, preferred) {
-  const name = await model(key, signal, fetcher, preferred)
-  const result = await call(name + ':generateContent', key, signal, {
-    systemInstruction: {parts: [{text: system}]},
-    contents: [{role: 'user', parts: [{text: user}]}],
-    generationConfig: {responseMimeType: 'application/json', responseSchema: gemSchema(SCHEMA), temperature: 0.3}
-  }, fetcher)
-  if (result.promptFeedback?.blockReason) throw Error('Gemini blocked this request (' + result.promptFeedback.blockReason + '). Remove sensitive entries and retry.')
-  const candidate = result.candidates?.[0]
-  if (STOPS[candidate?.finishReason]) throw Error(STOPS[candidate.finishReason])
-  const raw = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || ''
-  if (!raw) throw Error('Gemini returned an empty answer' + (candidate?.finishReason ? ' (' + candidate.finishReason + ')' : '') + '. Try again.')
-  return raw
+  const list = await candidates(key, signal, fetcher, preferred)
+  let last
+  for (const name of list.slice(0, ATTEMPTS)) {
+    const body = {
+      systemInstruction: {parts: [{text: system}]},
+      contents: [{role: 'user', parts: [{text: user}]}],
+      generationConfig: {responseMimeType: 'application/json', responseSchema: gemSchema(SCHEMA), temperature: 0.3, thinkingConfig: {thinkingBudget: 512}}
+    }
+    let result
+    try {
+      try { result = await call(name + ':generateContent', key, signal, body, fetcher) }
+      catch (e) {
+        // Some models reject a thinking budget; retry the same model once without it.
+        if (e.status !== 400) throw e
+        delete body.generationConfig.thinkingConfig
+        result = await call(name + ':generateContent', key, signal, body, fetcher)
+      }
+    } catch (e) {
+      if (!FALLBACK.has(e.status) || signal?.aborted) throw e
+      if (e.status === 404) models.set(key, models.get(key).filter(m => m !== name))
+      last = e
+      continue
+    }
+    if (result.promptFeedback?.blockReason) throw Error('Gemini blocked this request (' + result.promptFeedback.blockReason + '). Remove sensitive entries and retry.')
+    const candidate = result.candidates?.[0]
+    if (STOPS[candidate?.finishReason]) throw Error(STOPS[candidate.finishReason])
+    const raw = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || ''
+    if (!raw) throw Error('Gemini returned an empty answer' + (candidate?.finishReason ? ' (' + candidate.finishReason + ')' : '') + '. Try again.')
+    return raw
+  }
+  throw last || Error('No Gemini model is available for this key.')
 }
 
 async function onDevice({system, user}, signal) {
