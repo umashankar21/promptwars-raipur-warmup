@@ -187,6 +187,9 @@ test('overloaded or retired models fall back to the next candidate; thinking bud
  assert.ok(posts[0].body.generationConfig.thinkingConfig&&!posts[1].body.generationConfig.thinkingConfig)
  assert.equal(posts[0].url,posts[1].url)
  await assert.rejects(generate(live(make([503,503,503,503]).fetcher,{key:'all-busy'})),/busy \(503\)/)
+ const rejecting=make([400,400,good])
+ assert.equal((await generate(live(rejecting.fetcher,{key:'model-400'}))).model,'gemini-2.5-flash','a model that rejects the request hands over')
+ await assert.rejects(generate(live(make([400,400,400,400,400,400,400,400]).fetcher,{key:'all-400'})),/rejected the request \(400\)/)
  await assert.rejects(generate(live(make([401]).fetcher,{key:'bad-auth'})),/rejected the key/)
 })
 test('a slow model hands over to the next one within the time budget',async()=>{

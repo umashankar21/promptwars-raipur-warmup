@@ -8,7 +8,7 @@ import {renderPulse} from './pulse.mjs'
 import {renderStoryStudio} from './storystudio.mjs'
 import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=41'
 import {annotate, profile} from './data.mjs?v=41'
-import {generate, clearModelCache} from './ai.mjs?v=41'
+import {generate, clearModelCache} from './ai.mjs?v=45'
 import {example, notes, privateIds} from './example.mjs?v=41'
 
 import {createBook, openBook, seal} from './vault.mjs?v=41'

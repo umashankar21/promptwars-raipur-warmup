@@ -1,6 +1,6 @@
 // Yearleaf hosted analysis (Vercel Node.js function, Web Request/Response handlers).
 // Holds GEMINI_API_KEY server-side. Accepts structured records only, never a free-form prompt, so it cannot act as an open Gemini proxy.
-import {generate} from '../ai.mjs?v=41'
+import {generate} from '../ai.mjs?v=45'
 import {annotate} from '../data.mjs?v=41'
 import {LIMITS} from '../core.mjs?v=41'
 

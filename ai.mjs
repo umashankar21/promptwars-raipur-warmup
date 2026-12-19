@@ -80,7 +80,8 @@ export async function gemini(key, {system, user}, signal, fetcher = fetch, prefe
     } catch (e) {
       if (signal?.aborted) throw e
       const slow = attempt.signal.aborted
-      if (!slow && !FALLBACK.has(e.status)) throw e
+      // A 400 that survives the no-thinking retry is usually one model rejecting the schema or config; try the next model. A bad key fails on every model and still surfaces the 400.
+      if (!slow && !FALLBACK.has(e.status) && e.status !== 400) throw e
       if (e.status === 404) models.set(key, models.get(key).filter(m => m !== name))
       last = slow ? Error('Gemini took too long to answer. Try again or use fewer entries.') : e
       continue
