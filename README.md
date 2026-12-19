@@ -24,16 +24,26 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 | Requirement | Implementation | Verification |
 | :--- | :--- | :--- |
 | Evidence ingestion (notes, CSV/TSV, ICS, dedupe) | `data.mjs` (`table`, `delimited`, `calendar`, `journal`, `annotate`), `core.mjs` (`parse`) | `test.mjs` + `e2e.mjs` (`import reports duplicates`) |
-| Genuine GenAI analysis + repair + hosted key safety | `ai.mjs` (`generate`, `gemini`, `hosted`, `onDevice`), `api/analyze.js` (`POST`, `readBody`) | `test.mjs` (mocked Gemini, 400/403/429/503, repair) + `e2e.mjs` |
-| Patterns, turning points, blind spots, counter-evidence, uncertainty | `core.mjs` (`GOALS`, `SCHEMA`, `check`), `app.mjs` (`timeline`, `evidence`, `toggleApprove`) | `test.mjs` + `e2e.mjs` (`sample`, `manual AI chat`) |
+| Genuine GenAI analysis + repair + hosted key safety | `ai.mjs` (`generate`, `gemini`, `hosted`, `onDevice`), `api/analyze.js` (`POST`, `readBody`) | `test.mjs` (mocked Gemini: 401/403/404/429/503, repair, origin and rate limits) + `e2e.mjs` (`hosted Gemini`, mocked upstream) |
+| Patterns, turning points, blind spots, counter-evidence, uncertainty | `core.mjs` (`GOALS`, `SCHEMA`, `check`), `app.mjs` (`timeline`, `evidence`, `toggleApprove`) | `test.mjs` + `e2e.mjs` (`sample is explorable`, `manual AI chat`) |
 | Arbitrary questions & challenges with thread memory | `core.mjs` (`promptParts` `ask`), `app.mjs` (`askBox`, `results.thread`) | `test.mjs` + `e2e.mjs` (`challenge pre-fills Ask`) |
 | Animated Year Wrapped | `wrapped.mjs` + `app.mjs` (`renderWrapped`), `data.mjs` (`profile`), `style.css` (`prefers-reduced-motion`) | `e2e.mjs` (`connected editorial experiences`) |
-| Vision Board Studio (editorial collage, SVG/photo, edit, tile→goal) | `vision.mjs` + `app.mjs` (`renderVision`, `convertToGoal`), `studio.mjs` (`motifArt`, `readPhotoFile`) | `test.mjs` + `e2e.mjs` (`Vision Board Studio`) |
-| Vision Book (5 interactive editable chapters + export) | `book.mjs` + `app.mjs` (`renderBook`, `syncBookFromItems`), `core.mjs` (`CHAPTERS`) | `test.mjs` + `e2e.mjs` (`Vision Book`) |
-| Planner & Goal/Activity Tracker | `tracker.mjs` + `app.mjs` (`render`, `renderTracker`, `convertToGoal`), `core.mjs` (`plan` metadata) | `test.mjs` + `e2e.mjs` (`Planner -> Tracker`) |
-| Growth Pulse (self-comparison only, no invented benchmarks) | `data.mjs` (`growthMetrics`), `core.mjs` (`pulse` goal), `pulse.mjs` + `app.mjs` (`renderPulse`) | `test.mjs` + `e2e.mjs` (`Growth Pulse`) |
-| Privacy-controlled Story Studio + leak check | `core.mjs` (`eligible`), `data.mjs` (`leaks`), `api/analyze.js`, `storystudio.mjs` + `app.mjs` (`renderStoryStudio`) | `test.mjs` + `e2e.mjs` (`story prompt excludes private`, `Story Studio`) |
+| Vision Board Studio (editorial collage, SVG/photo, edit, tile→goal) | `vision.mjs` + `app.mjs` (`renderVision`, `convertToGoal`), `studio.mjs` (`motifArt`, `readPhotoFile`) | `test.mjs` + `e2e.mjs` (`connected editorial experiences`) |
+| Vision Book (5 interactive editable chapters + export) | `book.mjs` + `app.mjs` (`renderBook`, `syncBookFromItems`), `core.mjs` (`CHAPTERS`) | `test.mjs` + `e2e.mjs` (`connected editorial experiences`) |
+| Planner & Goal/Activity Tracker | `tracker.mjs` + `app.mjs` (`render`, `renderTracker`, `convertToGoal`), `core.mjs` (`plan` metadata) | `test.mjs` + `e2e.mjs` (`connected editorial experiences`) |
+| Growth Pulse (self-comparison only, no invented benchmarks) | `data.mjs` (`growthMetrics`), `core.mjs` (`pulse` goal), `pulse.mjs` + `app.mjs` (`renderPulse`) | `test.mjs` + `e2e.mjs` (`connected editorial experiences`) |
+| Privacy-controlled Story Studio + leak check | `core.mjs` (`eligible`), `data.mjs` (`leaks`), `api/analyze.js`, `storystudio.mjs` + `app.mjs` (`renderStoryStudio`) | `test.mjs` + `e2e.mjs` (`story prompt excludes private`, `guided story`) |
 | Encrypted opt-in persistence, accessibility & 375px mobile | `vault.mjs` (`AES-GCM` / `PBKDF2`), `index.html` (CSP, ARIA), `style.css` | `test.mjs` (`notebook round trip`) + `e2e.mjs` (`keyboard`, `notebook`, `mobile 375px`) |
+| Bounded model fallback, cancellation and timeouts | `ai.mjs` (`rankModels`, `gemini`: 24 s per model inside 52 s), `app.mjs` (`stop`, Cancel), `api/analyze.js` (55 s cap) | `test.mjs` (`slow model hands over`, `overloaded or retired models`) + `e2e.mjs` (`cloud failure`) |
+| Sparse, conflicting and withdrawn evidence | `data.mjs` (`profile` caveats, `growthMetrics` `comparable`), `core.mjs` (`check` counter ids), `app.mjs` (`change`, `extraFor`), `book.mjs` (export paused on removed/private citations) | `test.mjs` (`sparse years`, `structured replies`, `review regressions`) |
+| Tracker consistency | `tracker.mjs` (`setGoalProgress`, `setGoalStatus`, `duplicateTitle`) | `test.mjs` (`tracker keeps status and progress consistent`) |
+| Efficiency | `data.mjs` single-pass profile, `app.mjs` (`refreshIndex` cache) | `perf.mjs` (25 and 150 entries) |
+
+### Verification status (19 Dec 2026)
+
+- `node --test test.mjs`: 32 pass. `node e2e.mjs`: 15 browser steps pass in headless Chrome. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. Automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
+- AI in automated tests is **mocked** (fake Gemini responses); no test calls Google.
+- One **live** Gemini run used the fictional sample (24 public entries) on a non-public staged build: review, Wrapped and Vision Book returned valid, citation-checked results in 13–35 s; vision, plan, pulse, story and ask timed out at the 55 s server cap in that run (an earlier run completed pulse in 8 s and story in 33 s). Gemini latency is the main known limitation; the app shows a recoverable error with retry or the copy-paste route.
 
 ## Privacy and assumptions
 
