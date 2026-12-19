@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=50'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=51'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
@@ -24,12 +24,14 @@ const byVersion = list => [...list].sort((a, b) => version(b.name).localeCompare
 // Candidate order: pinned model, stable Flash (newest first), the rolling alias, previews, then lite. A later candidate is used when an earlier one is retired or overloaded.
 export function rankModels(list, preferred) {
   const usable = list.filter(m => m.supportedGenerationMethods?.includes('generateContent'))
+  const pick = re => byVersion(usable.filter(m => re.test(m.name))).map(m => m.name)
+  const stable = pick(/^models\/gemini-\d+(\.\d+)?-flash$/), preview = pick(/^models\/gemini-\d+(\.\d+)?-flash-preview/)
+  const alias = usable.filter(m => m.name === 'models/gemini-flash-latest').map(m => m.name), lite = pick(/^models\/gemini-\d+(\.\d+)?-flash-lite$/)
+  // Families are interleaved so that, when one capacity pool is overloaded, the hedged second and fifth attempts reach another.
   const names = [
     ...(preferred && usable.some(m => m.name === 'models/' + preferred) ? ['models/' + preferred] : []),
-    ...byVersion(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash$/.test(m.name))).map(m => m.name),
-    ...usable.filter(m => m.name === 'models/gemini-flash-latest').map(m => m.name),
-    ...byVersion(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash-preview/.test(m.name))).map(m => m.name),
-    ...byVersion(usable.filter(m => /^models\/gemini-\d+(\.\d+)?-flash-lite$/.test(m.name))).map(m => m.name)
+    ...stable.slice(0, 1), ...preview.slice(0, 1), ...stable.slice(1, 2), ...alias, ...lite.slice(0, 1),
+    ...stable, ...preview, ...lite
   ]
   const ranked = [...new Set(names)]
   if (!ranked.length) throw Error('No Gemini Flash model is available for this key.')
@@ -48,57 +50,94 @@ async function candidates(key, signal, fetcher, preferred) {
 const STOPS = {SAFETY: 'Gemini stopped for safety reasons. Remove sensitive entries and retry.', RECITATION: 'Gemini stopped to avoid quoting a source. Try again.',
   MAX_TOKENS: 'The answer was cut off before it finished. Try fewer entries or a narrower question.', PROHIBITED_CONTENT: 'Gemini declined this content. Remove sensitive entries and retry.'}
 const FALLBACK = new Set([404, 429, 500, 502, 503, 504])
-const ATTEMPT_MS = 24_000, TOTAL_MS = 52_000
+const HEDGE_MS = 12_000, TOTAL_MS = 52_000, PARALLEL = 3
 // Gemini 3 models take a thinking level; 2.x models take a token budget. Either is dropped if a model rejects it.
 const thinking = name => +version(name) >= 3 ? {thinkingLevel: 'low'} : {thinkingBudget: 512}
 
-// Tries candidate models in order within one time budget. Each attempt is capped, so a slow or overloaded model hands over to the next.
-// A retired model (404) is dropped for this key.
-export async function gemini(key, {system, user}, signal, fetcher = fetch, preferred, {attemptMs = ATTEMPT_MS, totalMs = TOTAL_MS} = {}) {
-  const list = await candidates(key, signal, fetcher, preferred)
-  const deadline = Date.now() + totalMs
-  let last
-  const trail = []
-  for (const name of list) {
-    const remaining = deadline - Date.now()
-    if (remaining < 4000) break
-    const attempt = new AbortController()
-    const timer = setTimeout(() => attempt.abort(), Math.min(attemptMs, remaining))
-    const onAbort = () => attempt.abort()
-    signal?.addEventListener('abort', onAbort, {once: true})
-    const body = {
-      systemInstruction: {parts: [{text: system}]},
-      contents: [{role: 'user', parts: [{text: user}]}],
-      generationConfig: {responseMimeType: 'application/json', responseSchema: gemSchema(SCHEMA), temperature: 0.3, thinkingConfig: thinking(name)}
-    }
-    let result
-    try {
-      try { result = await call(name + ':generateContent', key, attempt.signal, body, fetcher) }
-      catch (e) {
-        if (e.status !== 400) throw e
-        delete body.generationConfig.thinkingConfig
-        result = await call(name + ':generateContent', key, attempt.signal, body, fetcher)
-      }
-    } catch (e) {
-      if (signal?.aborted) throw e
-      const slow = attempt.signal.aborted
-      // A 400 that survives the no-thinking retry is usually one model rejecting the schema or config; try the next model. A bad key fails on every model and still surfaces the 400.
-      if (!slow && !FALLBACK.has(e.status) && e.status !== 400) throw e
-      if (e.status === 404) models.set(key, models.get(key).filter(m => m !== name))
-      trail.push({model: name.replace('models/', ''), status: slow ? 'timeout' : e.status})
-      last = slow ? Error('Gemini took too long to answer. Try again or use fewer entries.') : e
-      continue
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort) }
-    if (result.promptFeedback?.blockReason) throw Error('Gemini blocked this request (' + result.promptFeedback.blockReason + '). Remove sensitive entries and retry.')
-    const candidate = result.candidates?.[0]
-    if (STOPS[candidate?.finishReason]) throw Error(STOPS[candidate.finishReason])
-    const raw = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || ''
-    if (!raw) throw Error('Gemini returned an empty answer' + (candidate?.finishReason ? ' (' + candidate.finishReason + ')' : '') + '. Try again.')
-    // Move-to-front: the model that just answered is tried first next time, so one overloaded model costs one attempt, not every request.
-    if (!preferred && models.has(key)) models.set(key, [name, ...models.get(key).filter(m => m !== name)])
-    return Object.assign(new String(raw), {model: name.replace('models/', '')})
+async function attempt(name, key, {system, user}, signal, fetcher) {
+  const body = {
+    systemInstruction: {parts: [{text: system}]},
+    contents: [{role: 'user', parts: [{text: user}]}],
+    generationConfig: {responseMimeType: 'application/json', responseSchema: gemSchema(SCHEMA), temperature: 0.3, thinkingConfig: thinking(name)}
   }
-  throw Object.assign(last || Error('No Gemini model answered in time. Try again shortly.'), {trail})
+  let result
+  try { result = await call(name + ':generateContent', key, signal, body, fetcher) }
+  catch (e) {
+    if (e.status !== 400) throw e
+    delete body.generationConfig.thinkingConfig
+    result = await call(name + ':generateContent', key, signal, body, fetcher)
+  }
+  const final = message => Object.assign(Error(message), {final: true})
+  if (result.promptFeedback?.blockReason) throw final('Gemini blocked this request (' + result.promptFeedback.blockReason + '). Remove sensitive entries and retry.')
+  const candidate = result.candidates?.[0]
+  if (STOPS[candidate?.finishReason]) throw final(STOPS[candidate.finishReason])
+  const raw = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || ''
+  if (!raw) throw final('Gemini returned an empty answer' + (candidate?.finishReason ? ' (' + candidate.finishReason + ')' : '') + '. Try again.')
+  return raw
+}
+
+// Hedged fallback within one time budget: the next candidate starts as soon as a model fails, or after
+// `attemptMs` without an answer while earlier attempts keep running (at most three at once). The first
+// answer wins and the rest are cancelled, so a slow model can still finish and an overloaded one never
+// uses up the whole budget. A retired model (404) is dropped for this key; the winner is tried first next time.
+export async function gemini(key, prompt, signal, fetcher = fetch, preferred, {attemptMs = HEDGE_MS, totalMs = TOTAL_MS, parallel = PARALLEL} = {}) {
+  const list = [...await candidates(key, signal, fetcher, preferred)]
+  const deadline = Date.now() + totalMs, reserve = Math.min(4000, totalMs / 10)
+  const trail = [], running = new Map()
+  let last, next = 0, done = false, hedge
+  const stopAll = () => { for (const c of running.values()) c.abort() }
+  signal?.addEventListener('abort', stopAll, {once: true})
+  try {
+    return await new Promise((resolve, reject) => {
+      const finish = (settle, value) => {
+        if (done) return
+        done = true
+        clearTimeout(hedge); clearTimeout(overall)
+        stopAll()
+        settle(value)
+      }
+      const fail = error => finish(reject, Object.assign(error, {trail}))
+      const overall = setTimeout(() => {
+        for (const name of running.keys()) trail.push({model: name.replace('models/', ''), status: 'timeout'})
+        fail(Error('Gemini took too long to answer. Try again or use fewer entries.'))
+      }, totalMs)
+      const launch = () => {
+        clearTimeout(hedge)
+        if (done) return
+        if (next >= list.length || deadline - Date.now() < reserve) {
+          if (!running.size) fail(last || Error('No Gemini model answered in time. Try again shortly.'))
+          return
+        }
+        if (running.size >= parallel) {
+          // Rolling window: the oldest attempt has had `parallel` × attemptMs; cancel it to make room.
+          const [oldest, control] = running.entries().next().value
+          running.delete(oldest)
+          control.abort()
+          trail.push({model: oldest.replace('models/', ''), status: 'timeout'})
+        }
+        const name = list[next++], control = new AbortController()
+        running.set(name, control)
+        attempt(name, key, prompt, control.signal, fetcher).then(raw => {
+          running.delete(name)
+          if (!preferred && models.has(key)) models.set(key, [name, ...models.get(key).filter(m => m !== name)])
+          finish(resolve, Object.assign(new String(raw), {model: name.replace('models/', '')}))
+        }, e => {
+          running.delete(name)
+          if (done) return
+          if (signal?.aborted) return finish(reject, e)
+          if (control.signal.aborted) return
+          // 400 after the no-thinking retry is usually one model rejecting the config; a bad key still fails everywhere.
+          if (e.final || (!FALLBACK.has(e.status) && e.status !== 400)) return fail(e)
+          if (e.status === 404) models.set(key, models.get(key).filter(m => m !== name))
+          trail.push({model: name.replace('models/', ''), status: e.status})
+          last = e
+          launch()
+        })
+        hedge = setTimeout(launch, Math.max(0, Math.min(attemptMs, deadline - Date.now() - reserve)))
+      }
+      launch()
+    })
+  } finally { signal?.removeEventListener('abort', stopAll) }
 }
 
 async function onDevice({system, user}, signal) {

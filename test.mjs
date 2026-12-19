@@ -151,10 +151,11 @@ test('Gemini path sends a system instruction and schema, keeps the key out of UR
  assert.match(JSON.parse(calls[2].options.body).contents[0].parts[0].text,/rejected: Item 1 cites unknown record 7/)
  assert.equal(calls.filter(c=>c.url.includes('/models?')).length,1)
 })
-test('model choice prefers stable Flash, then alias, preview and lite',()=>{
+test('model choice interleaves families: stable Flash, preview, next stable, alias, lite',()=>{
  const m=(...names)=>names.map(name=>({name:'models/'+name,supportedGenerationMethods:['generateContent']}))
  assert.equal(pickModel(m('gemini-2.5-flash','gemini-3.0-flash','gemini-2.5-pro')),'models/gemini-3.0-flash')
- assert.equal(pickModel(m('gemini-flash-latest','gemini-3-flash-preview-09')),'models/gemini-flash-latest')
+ assert.equal(pickModel(m('gemini-flash-latest','gemini-3-flash-preview-09')),'models/gemini-3-flash-preview-09')
+ assert.deepEqual(rankModels(m('gemini-2.5-flash','gemini-3.0-flash','gemini-flash-latest','gemini-3-flash-preview','gemini-3.5-flash-lite','gemini-2.0-flash')).map(n=>n.slice(7)),['gemini-3.0-flash','gemini-3-flash-preview','gemini-2.5-flash','gemini-flash-latest','gemini-3.5-flash-lite','gemini-2.0-flash'])
  assert.equal(pickModel(m('gemini-2.5-flash-preview-05-20','gemini-2.0-flash-lite')),'models/gemini-2.5-flash-preview-05-20')
  assert.equal(pickModel(m('gemini-2.0-flash-lite')),'models/gemini-2.0-flash-lite')
  assert.equal(pickModel(m('gemini-2.5-flash','gemini-2.5-pro'),'gemini-2.5-pro'),'models/gemini-2.5-pro')
@@ -519,10 +520,48 @@ test('the model that last answered is tried first on the next request',async()=>
   used.push(url.match(/models\/([^:]+)/)[1]); const step=plan.shift()
   return typeof step==='number'?{ok:false,status:step}:{ok:true,json:async()=>({candidates:[{content:{parts:[{text:step}]}}]})}
  }
- assert.equal((await generate(live(fetcher,{key:'sticky-key'}))).model,'gemini-3-flash-preview')
- assert.equal((await generate(live(fetcher,{key:'sticky-key'}))).model,'gemini-3-flash-preview')
- assert.deepEqual(used,['gemini-9.0-flash','gemini-8.0-flash','gemini-3-flash-preview','gemini-3-flash-preview'])
+ assert.equal((await generate(live(fetcher,{key:'sticky-key'}))).model,'gemini-8.0-flash')
+ assert.equal((await generate(live(fetcher,{key:'sticky-key'}))).model,'gemini-8.0-flash')
+ assert.deepEqual(used,['gemini-9.0-flash','gemini-3-flash-preview','gemini-8.0-flash','gemini-8.0-flash'])
  assert.equal(JSON.parse(failureLog({task:'review',rows:[1]},{trail:[{model:'m',status:503},{model:'n',status:'timeout'}]},false)).outcome,'timeout')
  assert.equal(JSON.parse(failureLog({task:'review',rows:[1]},{trail:[{model:'m',status:503}],status:503},false)).outcome,'upstream')
  assert.equal(JSON.parse(failureLog({task:'review',rows:[1]},{message:'Item 1 cites unknown record 9.'},false)).outcome,'invalid_reply')
+})
+test('hedged fallback: a stuck model does not use up the budget, a slow one can still win, cancel stops all',async()=>{
+ const names=['gemini-9.0-flash','gemini-8.0-flash','gemini-7.0-flash','gemini-3-flash-preview']
+ const list=names.map(n=>({name:'models/'+n,supportedGenerationMethods:['generateContent']}))
+ const good=reply([{title:'t',body:'b',ids:[1]}])
+ // delay per model in ms; Infinity = never answers until aborted
+ const make=(delays,models=list)=>{const started=[],aborted=[];let peak=0,open=0;return {started,aborted,get peak(){return peak},fetcher:(url,options)=>{
+  if(url.includes('/models?'))return Promise.resolve({ok:true,json:async()=>({models})})
+  const m=url.match(/models\/([^:]+)/)[1]; started.push(m); open++; peak=Math.max(peak,open)
+  return new Promise((res,rej)=>{
+   const ms=delays[m]; const t=ms===Infinity?null:setTimeout(()=>{open--;res({ok:true,json:async()=>({candidates:[{content:{parts:[{text:good}]}}]})})},ms)
+   options.signal?.addEventListener('abort',()=>{clearTimeout(t);open--;aborted.push(m);rej(Object.assign(Error('aborted'),{name:'AbortError'}))})
+  })}}}
+ const stuck=make({'gemini-9.0-flash':Infinity,'gemini-8.0-flash':Infinity,'gemini-7.0-flash':Infinity,'gemini-3-flash-preview':20})
+ const t=Date.now()
+ const out=await gemini('hedge-a',{system:'s',user:'u'},undefined,stuck.fetcher,undefined,{attemptMs:60,totalMs:3000})
+ assert.equal(out.model,'gemini-3-flash-preview')
+ assert.ok(Date.now()-t<1000,'answered long before the budget')
+ assert.deepEqual(stuck.started,['gemini-9.0-flash','gemini-3-flash-preview'],'the preview pool is reached on the first hedge')
+ assert.deepEqual(stuck.aborted,['gemini-9.0-flash'],'the losing attempt is cancelled')
+ const five=['gemini-9.0-flash','gemini-8.0-flash','gemini-7.0-flash','gemini-6.0-flash','gemini-5.0-flash']
+ const roll=make({'gemini-9.0-flash':Infinity,'gemini-8.0-flash':Infinity,'gemini-7.0-flash':Infinity,'gemini-6.0-flash':Infinity,'gemini-5.0-flash':10},five.map(n=>({name:'models/'+n,supportedGenerationMethods:['generateContent']})))
+ const won=await gemini('hedge-roll',{system:'s',user:'u'},undefined,roll.fetcher,undefined,{attemptMs:60,totalMs:3000})
+ assert.equal(won.model,'gemini-5.0-flash','a rolling window reaches the fifth model even when the first four hang')
+ assert.equal(roll.peak,3,'never more than three at once')
+ assert.deepEqual(roll.aborted.slice(0,2),['gemini-9.0-flash','gemini-8.0-flash'],'the oldest attempts make room')
+ const slow=make({'gemini-9.0-flash':150,'gemini-8.0-flash':400,'gemini-7.0-flash':400,'gemini-3-flash-preview':400})
+ assert.equal((await gemini('hedge-b',{system:'s',user:'u'},undefined,slow.fetcher,undefined,{attemptMs:60,totalMs:3000})).model,'gemini-9.0-flash','a slow first model still wins when it answers first')
+ const never=make(Object.fromEntries(names.map(n=>[n,Infinity])))
+ const err=await gemini('hedge-c',{system:'s',user:'u'},undefined,never.fetcher,undefined,{attemptMs:50,totalMs:4300}).catch(e=>e)
+ assert.match(err.message,/took too long/)
+ assert.ok(err.trail.some(a=>a.status==='timeout'))
+ assert.equal(publicError(err).status,504)
+ const user=new AbortController(), pending=make(Object.fromEntries(names.map(n=>[n,Infinity])))
+ const p=gemini('hedge-d',{system:'s',user:'u'},user.signal,pending.fetcher,undefined,{attemptMs:40,totalMs:3000})
+ setTimeout(()=>user.abort(),120)
+ await assert.rejects(p)
+ assert.equal(pending.aborted.length,pending.started.length,'cancel aborts every running attempt')
 })
