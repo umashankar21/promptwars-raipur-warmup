@@ -5,16 +5,32 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Yearleaf — Year in review</title>
-<link rel="stylesheet" href="style.css">
-<script type="module" src="app.mjs?v=26"></script>
+<link rel="stylesheet" href="style.css?v=31">
+<script type="module" src="app.mjs?v=31"></script>
 </head>
 <body>
-<header><strong><i></i> Yearleaf</strong><span>Year in review</span><button id="reset">Start over</button></header>
+<header><button id="home" aria-label="Yearleaf home"><i></i> Yearleaf</button>
+<button id="reset" hidden>Start over</button><button id="save" hidden>Save</button><button id="account">My notebook</button></header>
 <main>
-<section class="intro"><div><small>REFLECTION JOURNAL</small>
-<h1>What shaped <em>your year?</em></h1>
-<p>Trace a pattern back to the moment it started. Decide what to carry forward.</p></div>
-<div class="art" aria-hidden="true"></div></section>
+<section id="landing">
+<div class="hero glass">
+<div class="copy"><small><b></b> YEAR IN REVIEW</small>
+<h1>Your year,<br><em>in perspective.</em></h1>
+<p>Find the turning points in your notes, see what changed and decide what’s worth repeating.</p>
+<div class="line"><button id="begin" class="primary">Start my review &nbsp; ↗</button><button id="explore">Explore sample &nbsp; →</button></div>
+<p class="hint">Start as a guest or save to a locked notebook on this browser.</p></div>
+<div class="dial" aria-hidden="true"><svg viewBox="-165 -165 330 330" fill="none" stroke="currentColor" stroke-width=".75"><ellipse rx="143" ry="78" transform="rotate(0)"/><ellipse rx="143" ry="78" transform="rotate(4.29)"/><ellipse rx="143" ry="78" transform="rotate(8.58)"/><ellipse rx="143" ry="78" transform="rotate(12.870000000000001)"/><ellipse rx="143" ry="78" transform="rotate(17.16)"/><ellipse rx="143" ry="78" transform="rotate(21.45)"/><ellipse rx="143" ry="78" transform="rotate(25.740000000000002)"/><ellipse rx="143" ry="78" transform="rotate(30.03)"/><ellipse rx="143" ry="78" transform="rotate(34.32)"/><ellipse rx="143" ry="78" transform="rotate(38.61)"/><ellipse rx="143" ry="78" transform="rotate(42.9)"/><ellipse rx="143" ry="78" transform="rotate(47.19)"/><ellipse rx="143" ry="78" transform="rotate(51.480000000000004)"/><ellipse rx="143" ry="78" transform="rotate(55.77)"/><ellipse rx="143" ry="78" transform="rotate(60.06)"/><ellipse rx="143" ry="78" transform="rotate(64.35)"/><ellipse rx="143" ry="78" transform="rotate(68.64)"/><ellipse rx="143" ry="78" transform="rotate(72.93)"/><ellipse rx="143" ry="78" transform="rotate(77.22)"/><ellipse rx="143" ry="78" transform="rotate(81.51)"/><ellipse rx="143" ry="78" transform="rotate(85.8)"/><ellipse rx="143" ry="78" transform="rotate(90.09)"/><ellipse rx="143" ry="78" transform="rotate(94.38)"/><ellipse rx="143" ry="78" transform="rotate(98.67)"/><ellipse rx="143" ry="78" transform="rotate(102.96000000000001)"/><ellipse rx="143" ry="78" transform="rotate(107.25)"/><ellipse rx="143" ry="78" transform="rotate(111.54)"/><ellipse rx="143" ry="78" transform="rotate(115.83)"/><ellipse rx="143" ry="78" transform="rotate(120.12)"/><ellipse rx="143" ry="78" transform="rotate(124.41)"/><ellipse rx="143" ry="78" transform="rotate(128.7)"/><ellipse rx="143" ry="78" transform="rotate(132.99)"/><ellipse rx="143" ry="78" transform="rotate(137.28)"/><ellipse rx="143" ry="78" transform="rotate(141.57)"/><ellipse rx="143" ry="78" transform="rotate(145.86)"/><ellipse rx="143" ry="78" transform="rotate(150.15)"/><ellipse rx="143" ry="78" transform="rotate(154.44)"/><ellipse rx="143" ry="78" transform="rotate(158.73)"/><ellipse rx="143" ry="78" transform="rotate(163.02)"/><ellipse rx="143" ry="78" transform="rotate(167.31)"/><ellipse rx="143" ry="78" transform="rotate(171.6)"/><ellipse rx="143" ry="78" transform="rotate(175.89000000000001)"/></svg><div>2026<small>JAN — DEC</small></div></div>
+</div>
+<div class="sectionTitle"><h2>A designer’s year in Raipur</h2><span>Fictional recap · 26 entries</span></div>
+<div class="tiles">
+<button class="glass tile"><small>01 / REACH &nbsp; ↗</small><strong>12 → 29</strong>From 12 pilot shops in March to 29 active shops in December.</button>
+<button class="glass tile"><small>02 / PRODUCT &nbsp; ↗</small><strong>11 → 4</strong>Monthly reminder tickets fell after the July update. What else changed?</button>
+<button class="glass tile"><small>03 / ENERGY &nbsp; ↗</small><strong>March &amp; August</strong>Two difficult months. Only one had a launch. What did they share?</button>
+</div>
+</section>
+<section id="workspace" hidden>
+<div class="sectionTitle"><h2 id="workspaceTitle" tabindex="-1">Your review</h2><span id="session"></span></div>
+<p id="notice" role="status"></p>
 <div class="grid">
 <aside>
 <h2>Your evidence <span id="count"></span></h2>
@@ -28,7 +44,7 @@
 <select id="mode"><option value="local">On-device AI</option><option value="cloud">Gemini Flash · own key</option><option value="manual">Use my AI chat · copy and paste</option><option value="sample">Guided example · prewritten</option></select>
 <div id="cloud" hidden>
 <label for="key">Your Gemini API key</label><input id="key" type="password" autocomplete="off">
-<p class="hint">Analysis sends included notes, including private ones, to Google. Questions and plans include prior findings. Use a restricted temporary key. API fees may apply. Nothing is saved by this app.</p>
+<p class="hint">Analysis sends included notes, including private ones, to Google. Questions and plans include prior findings. Use a restricted temporary key. API fees may apply. The API key is never saved.</p>
 </div>
 <p id="engine" class="hint"></p>
 <button class="primary" id="review">Analyze my year →</button>
@@ -40,5 +56,15 @@
 <div id="output"></div>
 </article>
 </div>
-<footer>Yearleaf · Session only. Reloading clears your work. Check AI interpretations against the original entries.</footer>
+</section>
+<footer>Yearleaf · Check AI interpretations against the original entries. Only explicit notebook saves persist.</footer>
+<dialog id="auth" aria-labelledby="authTitle">
+<form id="credentials"><small>LOCAL NOTEBOOK</small><h2 id="authTitle"></h2>
+<p id="authHelp"></p>
+<label for="pass">Passphrase · 12 or more characters</label>
+<input id="pass" type="password" required minlength="12" maxlength="256" autocomplete="off">
+<div id="repeat"><label for="again">Confirm passphrase</label><input id="again" type="password" autocomplete="new-password"></div>
+<p id="authError" role="alert"></p>
+<div class="line"><button id="unlock" class="primary"></button><button type="button" id="dismiss">Cancel</button></div>
+</form></dialog>
 </main></body></html>

@@ -89,9 +89,10 @@ $('cancel').onclick=()=>{stop();status('Cancelled.')}
 $('review').onclick=()=>run('review')
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.page))
 function show(next){
+ workspace()
  page=next
  render()
- if(matchMedia('(max-width:800px)').matches)$('status').scrollIntoView({block:'center'})
+ if(matchMedia('(max-width:800px)').matches && rows.length)$('status').scrollIntoView({block:'center'})
 }
 async function run(task,question=''){
  if(!rows.length)return status('Add entries or load the example first.')
@@ -150,6 +151,7 @@ async function run(task,question=''){
  }finally{clearTimeout(timer);if(active===request)stop()}
 }
 function render(){
+ sessionLabel()
  sources()
  $('cloud').hidden=mode.value!=='cloud'
  $('engine').textContent=guided?'Prewritten walkthrough. Editing a source exits example mode.':mode.value==='manual'?'Copy a prepared prompt into your AI chat, then paste the response back.':mode.value==='local'?'Requires a browser with an installed Prompt API model. No upload.':''
@@ -204,5 +206,128 @@ function render(){
    button(line,page==='plan'?'Create story →':'Build my plan →',()=>run(page==='plan'?'story':'plan'),'primary')
   }
  }
+}
+import {createBook,openBook,seal} from './vault.mjs'
+const storageName='yearleaf.notebook.v1'
+let vault=null, snapshot='', stored=''
+function sessionLabel(){
+ $('session').textContent=guided?'Fictional sample':vault?'Unlocked · Save before leaving':'Guest · Session only'
+ $('account').textContent=vault?'Lock': 'My notebook'
+ $('save').hidden=!vault||guided
+ $('reset').hidden=$('workspace').hidden
+ $('begin').textContent=rows.length?'Resume review →':'Start my review ↗'
+}
+function workspace(){
+ $('landing').hidden=true
+ $('workspace').hidden=false
+ sessionLabel()
+}
+$('home').onclick=()=>{
+ $('workspace').hidden=true
+ $('landing').hidden=false
+ sessionLabel()
+ window.scrollTo(0,0)
+}
+$('begin').onclick=()=>{
+ workspace()
+ $('workspaceTitle').focus()
+}
+$('explore').onclick=()=>$('demo').click()
+document.querySelectorAll('.tile').forEach((tile,i)=>tile.onclick=()=>{
+ if(rows.length&&!guided)return $('demo').click()
+ $('demo').click()
+ const entry=$('source'+[25,16,18][i])
+ entry?.focus()
+ entry?.scrollIntoView({block:'center'})
+})
+function current(){
+ return JSON.stringify({rows,results,draft:$('notes').value})
+}
+function notice(message){
+ $('notice').textContent=message
+ $('notice').scrollIntoView({block:'nearest'})
+}
+$('save').onclick=async()=>{
+ if(!vault||guided)return
+ const owner=vault, data=current()
+ try{
+   const encrypted=await seal(owner.key,owner.salt,JSON.parse(data))
+   if(owner!==vault)return
+   if(localStorage.getItem(storageName)!==stored)throw Error()
+   localStorage.setItem(storageName,encrypted)
+   stored=encrypted
+   snapshot=data
+   notice('Saved on this browser. Lock when you finish.')
+ }catch{notice('Save failed. Check storage space or changes in another tab.')}
+}
+$('account').onclick=()=>{
+ if(vault){
+   if(!guided&&current()!==snapshot&&!confirm('Lock and discard unsaved changes?'))return
+   stop()
+   vault=null
+   snapshot=stored=''
+   rows=[];results={};sequence=0;guided=false
+   $('key').value=$('notes').value=''
+   $('notice').textContent=''
+   status('')
+   mode.value='manual'
+   page='review'
+   render()
+   $('home').click()
+   return
+ }
+ try{stored=localStorage.getItem(storageName)}
+ catch{return alert('Browser storage is disabled. Guest mode remains available.')}
+ $('credentials').reset()
+ $('authError').textContent=''
+ $('repeat').hidden=!!stored
+ $('again').required=!stored
+ $('pass').autocomplete=stored?'current-password':'new-password'
+ $('authTitle').textContent=stored?'Unlock your notebook':'Create your notebook'
+ $('authHelp').textContent=stored?'Unlocking replaces this session with your last save. Only available in this browser.':'One encrypted notebook on this browser. No recovery if you forget your passphrase or clear browser data. Use Save to keep entries, drafts and results.'
+ $('unlock').textContent=stored?'Unlock':'Create notebook'
+ $('auth').showModal()
+ $('pass').focus()
+}
+$('dismiss').onclick=()=>$('auth').close()
+$('auth').onclose=()=>$('credentials').reset()
+$('credentials').onsubmit=async event=>{
+ event.preventDefault()
+ const password=$('pass').value
+ if(!stored&&password!==$('again').value){
+   $('authError').textContent='Passphrases do not match.'
+   return
+ }
+ $('unlock').disabled=true
+ $('authError').textContent='Working…'
+ try{
+   const opened=stored?await openBook(password,stored):await createBook(password)
+   if(!$('auth').open)return
+   if(stored){
+     stop()
+     rows=opened.book.rows
+     results=opened.book.results
+     sequence=Math.max(0,...rows.map(r=>r.id))
+     $('notes').value=opened.book.draft
+     $('key').value=''
+     mode.value='manual'
+     guided=false
+     status('')
+   }else{
+     const empty={rows:[],results:{},draft:''}
+     const encrypted=await seal(opened.key,opened.salt,empty)
+     if(!$('auth').open||localStorage.getItem(storageName))return
+     localStorage.setItem(storageName,encrypted)
+     stored=encrypted
+   }
+   vault={key:opened.key,salt:opened.salt}
+   snapshot=JSON.stringify(opened.book||{rows:[],results:{},draft:''})
+   $('auth').close()
+   workspace()
+   page='review'
+   render()
+   notice('Notebook unlocked. Use Save to keep your work on this browser.')
+ }catch{$('authError').textContent=stored?'Could not unlock. Check your passphrase.':'Could not create notebook. Check browser storage and HTTPS.'}
+ finally{$('unlock').disabled=false}
 }
 render()

@@ -22,3 +22,9 @@ Assumes one year per batch, at most 150 entries and 32,000 characters. Simple CS
 ## Development
 
 No dependencies or build. Run **python3 -m http.server 8000** and open http://localhost:8000. Run **node --test test.mjs** for parsing, privacy and citation checks. Deploy the repository root on main with GitHub Pages.
+
+## Notebook and UI
+
+The landing recap uses fictional data only. Start as a guest or choose My notebook to create a local passphrase-protected notebook. Save explicitly before locking. Unlock restores the last saved entries, draft and results in the same browser. There is no cloud identity, sync or recovery. Clearing site storage deletes the notebook. The browser stores only ciphertext, salt and IV for the notebook (Web Crypto AES-GCM, PBKDF2 SHA-256, 600,000 iterations). Use a unique long passphrase. Other scripts on the same origin may access storage. Avoid shared devices. Start over clears the working session. Save an empty session to replace a previous save.
+
+The dependency-free UI uses shared CSS variables and components in style.css for glass surfaces, buttons, fields, source cards, navigation and dialogs.

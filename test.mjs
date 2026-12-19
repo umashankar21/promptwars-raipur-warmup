@@ -39,3 +39,18 @@ test('sample covers all months and only cites public evidence in the story',()=>
  const share=prompt(records,'story')
  assert.doesNotMatch(share,/dental|Pune/)
 })
+
+import {createBook,openBook,seal} from './vault.mjs'
+test('notebook round trip, fresh IV, wrong password and tampering',async()=>{
+ const password='fictional test passphrase'
+ const {key,salt}=await createBook(password)
+ const book={draft:'private sentence'}
+ const saved=await seal(key,salt,book)
+ assert.doesNotMatch(saved,/private sentence/)
+ assert.notEqual(saved,await seal(key,salt,book))
+ assert.deepEqual((await openBook(password,saved)).book,book)
+ await assert.rejects(openBook('wrong password',saved))
+ const altered=JSON.parse(saved)
+ altered.data[0]^=1
+ await assert.rejects(openBook(password,JSON.stringify(altered)))
+})
