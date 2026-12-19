@@ -1,6 +1,6 @@
-import {attachYearweave} from './yearweave.mjs?v=43'
+import {attachYearweave} from './yearweave.mjs?v=44'
 import {setupEcho} from './echo.mjs?v=43'
-import {renderWrapped} from './wrapped.mjs'
+import {renderWrapped} from './wrapped.mjs?v=44'
 import {renderVision} from './vision.mjs'
 import {renderBook} from './book.mjs'
 import {renderTracker} from './tracker.mjs'
@@ -499,7 +499,7 @@ function render() {
     if (mode.value !== 'manual') button(line, 'Use my AI chat instead', () => { mode.value = 'manual'; change(); run(task, question) })
   }
 
-  if (page === 'wrapped') return renderWrapped({out, guided, results, render, run, evidence, overview, timeline, label, state})
+  if (page === 'wrapped') return renderWrapped({out, rows, guided, results, render, run, evidence, overview, timeline, label, state})
   if (page === 'vision') return renderVision({out, rows, guided, approvedInsights, uid, render, show, run, convertToGoal, sources, label, state})
   if (page === 'book') return renderBook({out, rows, guided, render, run, evidence, byId, bookChapters, state})
   if (page === 'tracker') return renderTracker({out, uid, render: () => { delete results.pulse; render() }, convertToGoal, label, state})

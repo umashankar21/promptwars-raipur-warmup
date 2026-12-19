@@ -106,3 +106,11 @@ body:has(.drawer[open]){overflow:hidden}
 #conversation:has(#lastMemory:not([hidden])) #echoSlot{width:86px}
 #conversation:has(#lastMemory:not([hidden])) #welcome{font-size:clamp(30px,4vw,50px)}
 body.morphing{overflow-x:clip}
+.finale{padding:clamp(18px,3vw,36px);margin:24px 0;border:1px solid #fff;border-radius:24px;background:#ffffffb0;text-align:center}
+.finale h3{margin:12px auto;outline:none}
+.fableLayout{display:flex;align-items:center;gap:24px;text-align:left}
+.fableLayout img{width:44%;max-width:350px;height:auto;border-radius:20px;box-shadow:0 14px 26px #17362614}
+.fableLayout>div{flex:1;min-width:0}
+.fableLayout select{margin-top:6px}
+.nextYear{font:italic 22px/1.3 Georgia,serif;margin-top:24px}
+@media(max-width:700px){.fableLayout{flex-direction:column}.fableLayout img{width:100%}.fableLayout>div{width:100%}}

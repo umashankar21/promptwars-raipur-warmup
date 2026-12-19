@@ -6,6 +6,12 @@ PromptWars Raipur warm-up. [Open the app](https://yearleaf-seven.vercel.app/) (l
 
 Select **Start my review** to turn the cover mesh into Echo. Choose a starting point or attach a file. Echo’s opening questions are local prompts tailored to the selected topic and date coverage. Adding a memory does not trigger an AI call. **Evidence** opens source privacy and engine controls. **Workspace** opens the reflection and planning tools. Use Escape to close either drawer.
 
+## A fable for your year
+
+Open **Explore sample → Year Wrapped → Show prewritten Wrapped → 4 → Reveal my character**. Switch characters or download the illustrated SVG. The finale is also available from an existing analysis without another model request.
+
+Echo matches recurring English words across distinct public entries cited in highlights. It excludes private and deselected sources. A tie or fewer than two matches leaves the choice to you. This is a local literary metaphor, not a psychological assessment. The download contains only fixed artwork and editorial copy. The original lines are written for Yearleaf.
+
 ## Try it
 
 1. Explore the fictional sample to see the flow. The guided walkthrough is prewritten. Choose an AI engine to analyze the sample live or add your own dated entries.
@@ -45,7 +51,7 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 
 ### Verification status (19 Dec 2026)
 
-- `node --test test.mjs`: 32 pass. `node e2e.mjs`: 15 steps passed in headless Chrome before the Echo redesign. The revised suite includes Echo onboarding, private memory exclusion and drawer navigation. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. Automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
+- `node --test test.mjs`: 34 pass. The 16 browser scenarios passed in Playwright with simulated AI, including Echo onboarding, drawer navigation and fable selection. Run `node e2e.mjs` for the Chrome journey. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. An earlier automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
 - AI in automated tests is **mocked** (fake Gemini responses); no test calls Google.
 - One **live** Gemini run used the fictional sample (24 public entries) on a non-public staged build: review, Wrapped and Vision Book returned valid, citation-checked results in 13–35 s; vision, plan, pulse, story and ask timed out at the 55 s server cap in that run (an earlier run completed pulse in 8 s and story in 33 s). Gemini latency is the main known limitation; the app shows a recoverable error with retry or the copy-paste route.
 

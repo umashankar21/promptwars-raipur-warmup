@@ -384,3 +384,23 @@ test('tracker keeps status and progress consistent and titles unique',()=>{
  assert.equal(duplicateTitle([g,other],g,' call FORMER users '),true)
  assert.equal(duplicateTitle([g,other],g,'Protect Fridays'),false)
 })
+
+import {suggestFable, cardSVG, tales} from './fable.mjs'
+
+test('Echo uses distinct public citations, rejects ties and ignores withdrawn evidence', () => {
+  const rows = notes.map((text,i) => ({id:i+1,text,private:privateIds.includes(i+1)}))
+  assert.deepEqual(suggestFable(example.wrapped,rows).ids,[17,20,24])
+  rows[16].private = true
+  rows[19].storyExcluded = true
+  const cited = [{ids:[17,20,24,24]}]
+  assert.equal(suggestFable(cited,rows),null)
+  assert.equal(suggestFable([{ids:[1,2]}],[1,2].map(id=>({id,text:'weekly backup'}))),null)
+  assert.equal(suggestFable([],rows),null)
+})
+test('Card export is limited to built-in artwork and editorial text', () => {
+  for (const tale of tales) {
+    assert.match(cardSVG(tale),/^<svg/)
+    assert.doesNotMatch(cardSVG(tale),/dental|Pune|Raipur|<script|href=|Source [0-9]/)
+  }
+  assert.throws(()=>cardSVG({...tales[0],name:'private data'}),/Unknown fable/)
+})

@@ -55,7 +55,10 @@ export function attachYearweave(root) {
     })
   }
   const dial = root.querySelector('.dial')
+  let movement
   return function morph(enter) {
+    movement?.cancel()
+    if (root.classList.contains('orb') === enter) return
     const from = dial.getBoundingClientRect()
     document.getElementById('landing').hidden = enter
     document.getElementById('workspace').hidden = !enter
@@ -71,7 +74,11 @@ export function attachYearweave(root) {
     document.body.classList.add('morphing')
     const travel = dial.animate([{transform:'translate('+x+'px,'+y+'px) scale('+from.width/to.width+')'}, {transform:'none'}],
       {duration:950,easing:'cubic-bezier(.2,.72,.16,1)'})
-    travel.finished.finally(() => document.body.classList.remove('morphing')).catch(() => {})
+    movement = travel
+    const settle = () => {
+      if (movement === travel) document.body.classList.remove('morphing')
+    }
+    travel.finished.then(settle, settle)
     const thread = svg.querySelector('#thread')
     thread.animate([{ry:enter?'76px':'5px'}, {ry:enter?'5px':'76px'}], {duration:720,easing:'ease-in-out'})
   }
