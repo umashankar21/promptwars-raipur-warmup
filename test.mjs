@@ -1,0 +1,23 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {parse,eligible,prompt,validate} from './core.mjs'
+const rows=[{id:1,text:'March launch'},{id:2,text:'secret',private:true}]
+test('share context excludes private entries and follow-ups',()=>{
+ const subset=eligible(rows,'story')
+ assert.equal(subset.length,1)
+ assert.doesNotMatch(prompt(subset,'story','secret','secret'),/secret/)
+ assert.throws(()=>prompt([],'story'))
+})
+test('rejects fabricated citations and downgrades weak support',()=>{
+ const check=ids=>validate(JSON.stringify({items:[{title:'a',body:'b',ids,support:'strong'}]}),rows)
+ assert.throws(()=>check([3]))
+ assert.equal(check([1,1])[0].support,'limited')
+ assert.equal(check([1,2])[0].support,'strong')
+})
+test('calendar, CSV, notes and input bounds',()=>{
+ assert.deepEqual(parse('BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20260903\nSUMMARY:Launch\nEND:VEVENT'),['2026-09-03 Launch'])
+ assert.match(parse('date,value\nJan,15')[0],/Jan,15/)
+ assert.deepEqual(parse('a\n\nb'),['a','b'])
+ assert.throws(()=>parse(' '))
+ assert.throws(()=>parse('a'.repeat(32001)))
+})
