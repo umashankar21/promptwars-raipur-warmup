@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 22
       - name: Unit tests with coverage
-        run: node --test --experimental-test-coverage test.mjs
+        run: node --test --experimental-test-coverage test.mjs recap.test.mjs
       - name: Performance budget
         run: node perf.mjs
       - name: Browser journey (headless Chrome, simulated AI)

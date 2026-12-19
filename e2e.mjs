@@ -35,7 +35,9 @@ const server = createServer(async (req, res) => {
   }
   const file = join(root, path === '/' ? 'index.html' : path)
   if (!file.startsWith(root) || !types[extname(file)]) return res.writeHead(404).end()
-  try { res.writeHead(200, {'Content-Type': types[extname(file)]}).end(await readFile(file)) } catch { res.writeHead(404).end() }
+  let body
+  try { body = await readFile(file) } catch { return res.writeHead(404).end() }
+  res.writeHead(200, {'Content-Type': types[extname(file)]}).end(body)
 }).listen(0, '127.0.0.1')
 await new Promise(r => server.once('listening', r))
 const url = process.env.BASE || `http://127.0.0.1:${server.address().port}/`

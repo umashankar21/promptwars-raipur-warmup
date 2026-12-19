@@ -565,3 +565,40 @@ test('hedged fallback: a stuck model does not use up the budget, a slow one can 
  await assert.rejects(p)
  assert.equal(pending.aborted.length,pending.started.length,'cancel aborts every running attempt')
 })
+
+import {tilesFrom,chaptersFrom,appendTurn,visionRecords,findGoal,newGoal,citedIds,GOAL_DEFAULTS} from './derive.mjs'
+import {CHAPTERS} from './core.mjs'
+test('derived state keeps privacy markers, defaults and bounded chat context', () => {
+  let n = 0; const uid = p => p + '-' + (++n)
+  const tiles = tilesFrom([{title: 'A', body: 'a', ids: [1]}, {title: 'B', body: 'b', fromPrivate: true}], uid)
+  assert.deepEqual(tiles.map(t => [t.id, t.layout, t.fromPrivate]), [['tile-1', 'hero', undefined], ['tile-2', 'tall', true]])
+  assert.deepEqual(tilesFrom(null, uid), [])
+  const chapters = chaptersFrom([{chapter: 'lessons', title: 'L', body: 'x', ids: [2], fromPrivate: true}])
+  assert.equal(chapters.length, CHAPTERS.length)
+  assert.equal(chapters.find(c => c.chapter === 'lessons').fromPrivate, true)
+  assert.ok(chapters.every(c => c.title && c.edited === false))
+  let thread = []
+  for (const q of ['q1', 'q2', 'q3', 'q4']) thread = appendTurn(thread, q, [{title: 'T', body: 'B', ids: [1, 1], counter: [3]}], q === 'q4')
+  assert.deepEqual(thread.map(t => t.question), ['q2', 'q3', 'q4'])
+  assert.deepEqual(thread[2].ids, [1, 3]); assert.equal(thread[2].fromPrivate, true); assert.equal(thread[0].fromPrivate, undefined)
+  assert.deepEqual(citedIds([{ids: [2]}, {counter: [2, 5]}, {}]), [2, 5])
+  const records = [{id: 1}, {id: 2}, {id: 3}]
+  assert.deepEqual(visionRecords(records, [{ids: [2]}, {ids: [3]}], false).map(r => r.id), [2, 3])
+  assert.deepEqual(visionRecords(records, [], true), records)
+  assert.deepEqual(visionRecords(records, [], false), [])
+  const goal = newGoal({title: 'Protect Fridays', ids: [6], details: {weekly: 'Block Friday'}, fromPrivate: true}, uid)
+  assert.equal(goal.weekly, 'Block Friday'); assert.equal(goal.metric, GOAL_DEFAULTS.metric)
+  assert.equal(goal.fromPrivate, true); assert.equal(goal.status, 'Active'); assert.equal(goal.progress, 0)
+  assert.equal(newGoal({title: 'X'}, uid).fromPrivate, undefined)
+  assert.equal(findGoal([goal], ' protect fridays '), goal)
+})
+
+test('duplicate goals are found whatever the spacing or case, and an empty notebook matches its snapshot shape', async () => {
+  const {findGoal, EMPTY_BOOK} = await import('./derive.mjs')
+  const goals = [{id: 'g1', title: 'Protect Fridays '}]
+  assert.equal(findGoal(goals, 'protect fridays')?.id, 'g1')
+  assert.equal(findGoal(goals, '  PROTECT FRIDAYS'), goals[0])
+  assert.equal(findGoal(goals, 'Protect Mondays'), undefined)
+  assert.ok(Object.isFrozen(EMPTY_BOOK))
+  assert.deepEqual(Object.keys(EMPTY_BOOK), ['rows', 'results', 'approvedInsights', 'boardTiles', 'bookChapters', 'goals', 'activities', 'storyTheme', 'draft'])
+})

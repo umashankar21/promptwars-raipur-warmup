@@ -318,3 +318,7 @@ nav button{font-size:13px;padding:8px 12px}
  .wrapped-hero{padding:18px}
 }
 @media(prefers-reduced-motion:reduce){.tile{transition:none}}
+
+/* Keyboard and touch: a selected month keeps the shared focus ring. Month bars are 20px at 320px but 26px apart, within WCAG 2.5.8's spacing exception. */
+.month.on:focus-visible{outline:3px solid #b65318;outline-offset:3px}
+.check{min-height:24px}

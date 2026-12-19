@@ -1,20 +1,21 @@
-import {attachYearweave} from './yearweave.mjs?v=51'
-import {setupEcho} from './echo.mjs?v=51'
-import {renderWrapped} from './wrapped.mjs?v=51'
-import {renderVision} from './vision.mjs?v=51'
-import {renderBook} from './book.mjs?v=51'
-import {renderTracker} from './tracker.mjs?v=51'
-import {renderPulse} from './pulse.mjs?v=51'
-import {renderStoryStudio} from './storystudio.mjs?v=51'
-import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=51'
-import {annotate, profile} from './data.mjs?v=51'
-import {generate, clearModelCache} from './ai.mjs?v=51'
-import {example, notes, privateIds} from './example.mjs?v=51'
+import {attachYearweave} from './yearweave.mjs?v=52'
+import {setupEcho} from './echo.mjs?v=52'
+import {renderWrapped} from './wrapped.mjs?v=52'
+import {renderVision} from './vision.mjs?v=52'
+import {renderBook} from './book.mjs?v=52'
+import {renderTracker} from './tracker.mjs?v=52'
+import {renderPulse} from './pulse.mjs?v=52'
+import {renderStoryStudio} from './storystudio.mjs?v=52'
+import {parse, eligible, prompt, check, LIMITS} from './core.mjs?v=52'
+import {tilesFrom, chaptersFrom, appendTurn, visionRecords, findGoal, newGoal, EMPTY_BOOK} from './derive.mjs?v=52'
+import {annotate, profile} from './data.mjs?v=52'
+import {generate, clearModelCache} from './ai.mjs?v=52'
+import {example, notes, privateIds} from './example.mjs?v=52'
 
-import {createBook, openBook, seal} from './vault.mjs?v=51'
-import {PRIVACY_VERSION, shareable, mark, restoreRows, restoreDerived, followupsFor} from './privacy.mjs?v=51'
+import {createBook, openBook, seal} from './vault.mjs?v=52'
+import {PRIVACY_VERSION, shareable, mark, restoreRows, restoreDerived, followupsFor} from './privacy.mjs?v=52'
 
-import {$, node, button, status} from './dom.mjs?v=51'
+import {$, node, button, status} from './dom.mjs?v=52'
 const morph = attachYearweave($('yearweave'))
 const echo = setupEcho({show, analyze: () => $('review').click(), demo: () => $('demo').click()})
 const out = $('output'), mode = $('mode')
@@ -109,8 +110,9 @@ function sources() {
     node(bar, 'span', shown.length + ' from ' + new Date(focusMonth + '-01T00:00').toLocaleString('en', {month: 'long', year: 'numeric'}))
     button(bar, 'Show all', () => { focusMonth = null; render(); $('notes').focus() }, 'chip')
   }
+  const list = $('sources')
   for (const row of shown) {
-    const box = node($('sources'), 'div', '', 'source' + (row.private ? ' private' : ''))
+    const box = node(list, 'div', '', 'source' + (row.private ? ' private' : ''))
     box.tabIndex = -1
     box.id = 'source' + row.id
     node(box, 'small', label(row) + (row.category ? ' · ' + row.category : '') + (row.source && row.source !== row.category ? ' · ' + row.source : '') + (row.ambiguous ? ' · day-first' : ''))
@@ -131,7 +133,7 @@ function add(text, {source = '', private: hidden = false} = {}) {
   const values = parse(text)
   const current = guided ? [] : rows
   const {fresh, duplicates} = annotate(values, current)
-  if (current.length + fresh.length > LIMITS.entries || [...current, ...fresh].map(r => r.text).join('').length > LIMITS.chars)
+  if (current.length + fresh.length > LIMITS.entries || [...current, ...fresh].reduce((n, r) => n + r.text.length, 0) > LIMITS.chars)
     throw Error('Too much material. Use a smaller batch: up to 150 entries and 32,000 characters.')
   if (!fresh.length) throw Error('All ' + duplicates.length + ' entries were already added.')
   if (guided) resetWorkspaceData()
@@ -181,28 +183,8 @@ $('file').onchange = async e => {
 function sample() {
   return annotate(notes).fresh.map((r, i) => ({...r, id: i + 1, private: privateIds.includes(i + 1)}))
 }
-function syncVisionFromItems(items) {
-  boardTiles = (items || []).map((it, i) => ({
-    id: uid('tile'), title: it.title, body: it.body,
-    layout: it.layout || ['hero', 'tall', 'wide', 'compact'][i % 4],
-    palette: it.palette || PALETTES[i % PALETTES.length],
-    motif: it.motif || MOTIFS[i % MOTIFS.length],
-    photoDataUrl: '', ids: it.ids || [], linkedGoalId: '', ...(it.fromPrivate && {fromPrivate: true})
-  }))
-}
-function syncBookFromItems(items) {
-  bookChapters = CHAPTERS.map((ch, i) => {
-    const found = (items || []).find(it => it.chapter === ch) || (items || [])[i]
-    return {
-      chapter: ch,
-      title: found?.title || ({reflection: 'Reflection', lessons: 'Lessons', aspirations: 'Aspirations', priorities: 'Priorities', ahead: 'The Year Ahead'})[ch],
-      body: found?.body || '',
-      ids: found?.ids || [],
-      ...(found?.fromPrivate && {fromPrivate: true}),
-      edited: false
-    }
-  })
-}
+function syncVisionFromItems(items) { boardTiles = tilesFrom(items, uid) }
+function syncBookFromItems(items) { bookChapters = chaptersFrom(items) }
 
 $('demo').onclick = () => {
   if ((rows.length || $('notes').value.trim()) && !guided && !confirm('Replace your evidence with fictional examples?')) return
@@ -248,7 +230,15 @@ mode.onchange = () => {
 }
 $('cancel').onclick = () => { stop(); status('Cancelled. Your evidence is unchanged.'); render() }
 $('review').onclick = () => run('review')
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.page))
+// Moves focus to the first visible heading of the page (some pages hide the generic h2 behind their own design).
+function focusPage() {
+  const target = [...out.querySelectorAll('h2, h3')].find(h => h.checkVisibility())
+  if (!target) return
+  if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1
+  target.focus({preventScroll: true})
+}
+// Choosing a page moves focus to its heading, so keyboard and screen-reader users land on the new content.
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { show(b.dataset.page); if (!out.contains(document.activeElement)) focusPage() })
 
 function show(next) {
   echo.close()
@@ -277,7 +267,7 @@ function accept(task, reply, question, fromPrivate = usedPrivate()) {
   results.followupsPrivate = {...results.followupsPrivate, [task]: fromPrivate}
   if (task === 'ask') {
     results.question = question
-    results.thread = [...(results.thread || []), {question, answer: reply.items.map(i => i.title + ': ' + i.body).join(' '), ids: [...new Set(reply.items.flatMap(i => [...(i.ids || []), ...(i.counter || [])]))], ...(fromPrivate && {fromPrivate: true})}].slice(-3)
+    results.thread = appendTurn(results.thread, question, reply.items, fromPrivate)
     results.plan = null
   }
   if (task === 'vision') syncVisionFromItems(results.vision)
@@ -286,10 +276,8 @@ function accept(task, reply, question, fromPrivate = usedPrivate()) {
 }
 
 function taskRecords(task) {
-  const records = eligible(rows,task,{includePrivate:$('includePrivate').checked})
-  if (task !== 'vision' || guided) return records
-  const selected = new Set([...approvedInsights,...goals].flatMap(item => item.ids || []))
-  return records.filter(r => selected.has(r.id))
+  const records = eligible(rows, task, {includePrivate: consent()})
+  return task === 'vision' ? visionRecords(records, [...approvedInsights, ...goals], guided) : records
 }
 
 async function run(task, question = '') {
@@ -432,7 +420,7 @@ function evidence(card, item) {
   toggle.setAttribute('aria-expanded', 'false')
   const quotes = node(card, 'div', '', 'quotes')
   quotes.hidden = true
-  quotes.id = 'q' + Math.random().toString(36).slice(2)
+  quotes.id = uid('q')
   toggle.setAttribute('aria-controls', quotes.id)
   for (const id of all) {
     const r = byId(id)
@@ -444,24 +432,10 @@ function evidence(card, item) {
 }
 
 function convertToGoal(title, ids = [], linkedTileId = '', details = {}) {
-  const existing = goals.find(g => g.title.toLowerCase() === title.toLowerCase())
+  const existing = findGoal(goals, title)
   if (existing) { status('Goal "' + title + '" is already in your Tracker.'); return existing.id }
-  const g = {
-    id: uid('goal'),
-    title,
-    quarter: details.quarter || 'Q1: Establish a steady weekly rhythm around this priority',
-    monthly: details.monthly || 'Review milestones at month end',
-    weekly: details.weekly || 'Schedule one dedicated 45-minute block this week',
-    cadence: details.cadence || 'Weekly Friday check-in',
-    metric: details.metric || '4 completed sessions this month',
-    checkIn: details.checkIn || '',
-    trigger: details.trigger || 'If two weeks pass without progress, narrow the weekly step',
-    progress: 0,
-    status: 'Active',
-    ids,
-    linkedTileId,
-    ...((details.fromPrivate || boardTiles.find(t => t.id === linkedTileId)?.fromPrivate) && {fromPrivate: true})
-  }
+  const fromPrivate = Boolean(boardTiles.find(t => t.id === linkedTileId)?.fromPrivate)
+  const g = newGoal({title, ids, linkedTileId, details, fromPrivate}, uid)
   goals = [g, ...goals]
   status('Added "' + title + '" to your Goal Tracker.')
   return g.id
@@ -494,14 +468,17 @@ const state = {
 function render() {
   sessionLabel()
   sources()
-  $('review').disabled = !rows.length || !taskRecords('review').length
+  const included = taskRecords('review').length
+  $('review').disabled = !rows.length || !included
   $('cloud').hidden = mode.value !== 'cloud'
   $('hostedOption').disabled = !hostedEndpoint
   $('engine').textContent = guided ? 'Prewritten walkthrough. Editing a source exits example mode.' : mode.value === 'manual' ? 'Copy a prepared prompt into your AI chat, then paste the response back.' : mode.value === 'local' ? 'Requires a browser with an installed Prompt API model. No upload.' : mode.value === 'hosted' ? 'Live Gemini analysis through Yearleaf. No key needed. Entries are sent to Google for this request only and are not stored.' : 'Live analysis with Gemini Flash using your key.'
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', String(page === b.dataset.page)))
   const setup = (!rows.length && page !== 'tracker') || (page === 'review' && !results.review && !manual && !failure && !active)
-  echo.update({rows, page, setup, profile:overview(), mode:mode.value, included:taskRecords('review').length, busy:!!active})
+  echo.update({rows, page, setup, profile:overview(), mode:mode.value, included, busy:!!active})
   if (out.getAttribute('aria-busy')) return
+  // Focus inside the page, or already dropped to <body> by an earlier re-render (e.g. run() → show()).
+  const hadFocus = !$('workspace').hidden && (out.contains(document.activeElement) || document.activeElement === document.body)
   out.replaceChildren()
   if (setup) {
     if (rows.length) timeline()
@@ -514,7 +491,10 @@ function render() {
     tracker: 'Goal & Activity Tracker', pulse: 'Growth Pulse', story: 'Your shareable story'
   }
   node(out, 'small', guided ? 'GUIDED EXAMPLE · PREWRITTEN' : mode.value === 'cloud' ? 'GEMINI FLASH · LIVE' : mode.value === 'hosted' ? 'YEARLEAF AI · GEMINI · LIVE' : mode.value === 'manual' ? 'YOUR AI CHAT' : 'ON-DEVICE AI · LIVE')
-  node(out, 'h2', headings[page] || 'Your review')
+  const heading = node(out, 'h2', headings[page] || 'Your review')
+  heading.tabIndex = -1
+  // A re-render removes the focused control; hand focus to the page heading unless a handler already placed it.
+  if (hadFocus) queueMicrotask(() => { if (document.activeElement === document.body) focusPage() })
   if (guided) {
     node(out, 'p', 'Raipur · Product designer · 2026 · 26 fictional records · 2 private. These findings are prewritten to show the flow.', 'hint')
     button(out, hostedEndpoint ? 'Analyze this sample live with Gemini' : 'Analyze this sample live with my AI', () => { mode.value = defaultMode(); change(); run('review') })
@@ -533,7 +513,7 @@ function render() {
     if (mode.value !== 'manual') button(line, 'Use my AI chat instead', () => { mode.value = 'manual'; change(); run(task, question) })
   }
 
-  if (page === 'wrapped') return renderWrapped({out, rows, guided, results, render, run, evidence, overview, timeline, label, state})
+  if (page === 'wrapped') return renderWrapped({out, rows, guided, results, render, run, evidence, overview, timeline, label, state, show})
   if (page === 'vision') return renderVision({out, rows, guided, approvedInsights, uid, render, show, run, convertToGoal, sources, label, state})
   if (page === 'book') return renderBook({out, rows, guided, render, run, evidence, byId, bookChapters, state})
   if (page === 'tracker') return renderTracker({out, uid, render: () => { delete results.pulse; render() }, convertToGoal, label, state})
@@ -576,7 +556,7 @@ function render() {
       if (!guided && shareable([item], rows, consent()).length) button(actions, 'Challenge this', () => { pendingQuestion = 'I disagree with "' + item.title + '" because '; show('ask'); const q = $('question'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length) }, 'ghost')
     }
     if (page === 'plan') {
-      const added = goals.some(g => g.title.toLowerCase() === item.title.toLowerCase())
+      const added = Boolean(findGoal(goals, item.title))
       button(actions, added ? 'In Tracker ✓' : 'Add to Tracker', () => { if (!added) convertToGoal(item.title, item.ids, '', item); else show('tracker'); render() }, added ? 'chip pill-on' : 'chip')
     }
   }
@@ -621,7 +601,7 @@ $('home').onclick = () => {
   window.scrollTo(0, 0)
 }
 $('begin').onclick = () => { workspace(); $('workspaceTitle').focus({preventScroll:true}) }
-$('explore').onclick = () => $('demo').click()
+$('explore').onclick = () => { $('demo').click(); $('workspaceTitle').focus({preventScroll: true}) }
 document.querySelectorAll('.tile').forEach((tile, i) => tile.onclick = () => {
   if (rows.length && !guided) return $('demo').click()
   $('demo').click()
@@ -712,14 +692,14 @@ $('credentials').onsubmit = async event => {
       guided = false; failure = null; manual = null; focusMonth = null
       status('')
     } else {
-      const empty = {rows: [], results: {}, approvedInsights: [], boardTiles: [], bookChapters: [], goals: [], activities: [], storyTheme: 'ivory', draft: ''}
-      const encrypted = await seal(opened.key, opened.salt, empty)
+      const encrypted = await seal(opened.key, opened.salt, EMPTY_BOOK)
       if (!$('auth').open || localStorage.getItem(storageName)) return
       localStorage.setItem(storageName, encrypted)
       stored = encrypted
     }
     vault = {key: opened.key, salt: opened.salt}
-    snapshot = stored && opened.book ? current() : JSON.stringify({rows: [], results: {}, approvedInsights: [], boardTiles: [], bookChapters: [], goals: [], activities: [], storyTheme: 'ivory', draft: ''})
+    // Same shape as current(), so an untouched new notebook never reports unsaved changes.
+    snapshot = stored && opened.book ? current() : JSON.stringify({privacy: PRIVACY_VERSION, ...EMPTY_BOOK})
     $('auth').close()
     workspace()
     page = 'review'

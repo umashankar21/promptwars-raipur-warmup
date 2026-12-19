@@ -7,11 +7,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test.mjs",
-    "test:coverage": "node --test --experimental-test-coverage test.mjs",
+    "test": "node --test test.mjs recap.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage test.mjs recap.test.mjs",
     "e2e": "node e2e.mjs",
     "perf": "node perf.mjs",
-    "check": "node --test test.mjs && node perf.mjs && node e2e.mjs",
+    "check": "node --test test.mjs recap.test.mjs && node perf.mjs && node e2e.mjs",
     "start": "python3 -m http.server 8000"
   }
 }
