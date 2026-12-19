@@ -356,3 +356,31 @@ test('Gemini retries a retired or overloaded Flash model once on a different mod
   assert.notEqual(attempts[0],attempts[1])
  }
 })
+
+import {setGoalProgress,setGoalStatus,duplicateTitle} from './tracker.mjs'
+test('sparse years: no invented change, ties pick the latest year',()=>{
+ const rows=t=>annotate(t).fresh.map((r,i)=>({...r,id:i+1}))
+ const one=growthMetrics(rows(['2026-02-01 finished course, proud']))
+ assert.equal(one.comparable,false)
+ assert.equal(one.toneDelta,null)
+ assert.equal(one.consistencyDelta,null)
+ const both=growthMetrics(rows(['2026-02-01 drained','2026-09-01 enjoyed']))
+ assert.equal(both.comparable,true)
+ assert.ok(both.toneDelta>0)
+ assert.equal(profile(rows(['2025-12-30 a','2026-01-02 b'])).year,2026)
+ assert.equal(annotate(['2025-12-30 a','2026-01-02 b','Mar 3 — c']).fresh[2].month,'2026-03')
+ assert.equal(growthMetrics([]).comparable,false)
+})
+test('tracker keeps status and progress consistent and titles unique',()=>{
+ const g={title:'Protect Fridays',progress:40,status:'Active'}
+ assert.equal(setGoalProgress(g,100).status,'Completed')
+ assert.deepEqual(setGoalStatus(g,'On track'),{title:'Protect Fridays',progress:90,status:'On track'})
+ assert.equal(setGoalStatus(g,'Completed').progress,100)
+ assert.equal(setGoalProgress(g,'55').status,'Active')
+ assert.equal(setGoalProgress(g,250).progress,100)
+ assert.equal(setGoalProgress(g,-5).progress,0)
+ assert.equal(setGoalProgress(g,'abc').progress,0)
+ const other={title:'Call former users'}
+ assert.equal(duplicateTitle([g,other],g,' call FORMER users '),true)
+ assert.equal(duplicateTitle([g,other],g,'Protect Fridays'),false)
+})

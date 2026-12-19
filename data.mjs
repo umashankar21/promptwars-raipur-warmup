@@ -159,7 +159,7 @@ export function annotate(texts, existing = [], {dedupe = true} = {}) {
     const y = findDate(t)?.month?.slice(0, 4)
     if (y) years[y] = (years[y] || 0) + 1
   }
-  const year = +Object.entries(years).sort((a, b) => b[1] - a[1])[0]?.[0] || 0
+  const year = +dominantYear(years) || 0
   const fresh = [], duplicates = []
   for (const text of texts) {
     const key = fingerprint(text)
@@ -172,12 +172,15 @@ export function annotate(texts, existing = [], {dedupe = true} = {}) {
   return {fresh, duplicates}
 }
 
+// Most frequent year; ties go to the latest year (a year in review is usually the most recent one).
+const dominantYear = years => Object.entries(years).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0]
+
 // Deterministic year profile computed from exactly the rows given (callers pass privacy-filtered rows when needed).
 export function profile(rows) {
   const dated = rows.filter(r => r.month)
   const years = {}
   for (const r of dated) years[r.month.slice(0, 4)] = (years[r.month.slice(0, 4)] || 0) + 1
-  const year = Object.entries(years).sort((a, b) => b[1] - a[1])[0]?.[0] || null
+  const year = dominantYear(years) || null
   const months = MONTHS.map((name, i) => {
     const key = `${year}-${pad(i + 1)}`
     const items = dated.filter(r => r.month === key)
@@ -255,8 +258,10 @@ export function growthMetrics(rows, goals = [], activities = []) {
     monthsCovered: p.covered,
     h1: {entries: h1Entries, activeMonths: activeMonthsH1, keywordTone: h1Tone},
     h2: {entries: h2Entries, activeMonths: activeMonthsH2, keywordTone: h2Tone},
-    toneDelta: h2Tone - h1Tone,
-    consistencyDelta: activeMonthsH2 - activeMonthsH1,
+    // Deltas need entries in both halves; otherwise an empty half would read as a decline or a jump.
+    comparable: h1Entries > 0 && h2Entries > 0,
+    toneDelta: h1Entries > 0 && h2Entries > 0 ? h2Tone - h1Tone : null,
+    consistencyDelta: h1Entries > 0 && h2Entries > 0 ? activeMonthsH2 - activeMonthsH1 : null,
     positiveMonths: p.positive,
     strainedMonths: p.strained,
     topCategories,

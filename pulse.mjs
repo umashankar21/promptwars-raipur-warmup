@@ -8,9 +8,11 @@ export function renderPulse({out, guided, rows, results, run, evidence, state}) 
   button(bar, guided ? 'Show prewritten Growth Pulse' : results.pulse ? 'Refresh Growth Pulse' : 'Generate Growth Pulse', () => run('pulse'), 'primary')
 
   const compare = node(out, 'div', '', 'pulse-compare animate-in')
+  const signed = n => (n >= 0 ? '+' : '') + n
+  const waiting = 'Add entries from both halves of the year to compare.'
   for (const [labelText, value, sub] of [
-    ['H1 → H2 Consistency', `${gm.h1.activeMonths}/6 → ${gm.h2.activeMonths}/6`, `${gm.consistencyDelta >= 0 ? '+' : ''}${gm.consistencyDelta} active months in second half`],
-    ['Tone Shift (H1 → H2)', `${gm.h1.keywordTone} → ${gm.h2.keywordTone}`, `${gm.toneDelta >= 0 ? '+' : ''}${gm.toneDelta} keyword-tone delta from your baseline`],
+    ['H1 → H2 Consistency', `${gm.h1.activeMonths}/6 → ${gm.h2.activeMonths}/6`, gm.comparable ? `${signed(gm.consistencyDelta)} active months in second half` : waiting],
+    ['Tone Shift (H1 → H2)', `${gm.h1.keywordTone} → ${gm.h2.keywordTone}`, gm.comparable ? `${signed(gm.toneDelta)} keyword-tone delta from your baseline` : waiting],
     ['Commitment Momentum', `${gm.goals.avgProgress}% avg`, `${gm.goals.completed}/${gm.goals.total} goals completed · ${gm.activities.total} activities logged`]
   ]) {
     const box = node(compare, 'div', '', 'pulse-box')
