@@ -21,3 +21,9 @@ test('calendar, CSV, notes and input bounds',()=>{
  assert.throws(()=>parse(' '))
  assert.throws(()=>parse('a'.repeat(32001)))
 })
+
+test('a story request independently filters raw inputs',()=>{
+ assert.doesNotMatch(prompt(rows,'story','secret','secret'),/secret/)
+ assert.match(prompt(rows,'plan','','revised interpretation'),/revised interpretation/)
+ assert.throws(()=>validate('{"items":[]}',rows))
+})

@@ -1,8 +1,9 @@
-import {parse,eligible} from './core.mjs'
+import {parse,eligible,prompt,validate} from './core.mjs'
 import {generate} from './ai.mjs'
 import {example,notes} from './example.mjs'
 const $=id=>document.getElementById(id)
 const out=$('output'), mode=$('mode')
+if(!globalThis.LanguageModel)mode.value='manual'
 let rows=[], page='review', results={}, active, sequence=0, guided=false
 function node(parent,tag,text,cls=''){
  const el=document.createElement(tag)
@@ -97,6 +98,38 @@ async function run(task,question=''){
  const input=eligible(rows,task)
  if(!input.length)return status('All entries are private. No story can be created.')
  if(task==='ask'&&!question.trim())return status('Enter a question or correction.')
+ if(mode.value==='manual'){
+   stop()
+   show(task)
+   const instructions=prompt(input,task,question,results.ask||results.review)
+   const panel=node(out,'section','','card')
+   node(panel,'h3','Use your AI chat')
+   node(panel,'p','Review this prompt before sharing. '+(task==='story'?'Start a new temporary chat without earlier context. Only public records are included.':'Includes private entries. Send only if you consent to sharing with your provider.'))
+   node(panel,'label','1. Copy into a fresh AI conversation').htmlFor='instructions'
+   const source=node(panel,'textarea','')
+   source.id='instructions';source.readOnly=true;source.rows=6;source.value=instructions
+   button(panel,'Copy prompt',async()=>{
+     try{await navigator.clipboard.writeText(instructions);status('Prompt copied. Paste it in your AI chat.')}
+     catch {source.select();status('Use your keyboard to copy the selected text.')}
+   })
+   node(panel,'label','2. Paste the complete JSON reply').htmlFor='reply'
+   const reply=node(panel,'textarea','')
+   reply.id='reply';reply.rows=5;reply.maxLength=24000
+   const feedback=node(panel,'p','')
+   feedback.setAttribute('role','alert')
+   button(panel,'Check and display',()=>{
+     try{
+       const items=validate(reply.value,input)
+       if(task==='review')results={}
+       results[task]=items
+       if(task==='ask'){results.question=question;results.plan=null}
+       status('Imported from your chat. Check each cited source.')
+       show(task)
+     }catch{feedback.textContent='Invalid JSON or unknown source. Ask the chat to return the requested JSON with only the supplied IDs.'}
+   },'primary')
+   source.focus()
+   return
+ }
  const key=mode.value==='cloud'?$('key').value.trim():''
  if(mode.value==='cloud'&&!key)return status('Enter your Gemini API key.')
  stop()
@@ -119,7 +152,7 @@ async function run(task,question=''){
 function render(){
  sources()
  $('cloud').hidden=mode.value!=='cloud'
- $('engine').textContent=guided?'Prewritten walkthrough. Editing a source exits example mode.':mode.value==='local'?'Requires a browser with an installed Prompt API model. No upload.':''
+ $('engine').textContent=guided?'Prewritten walkthrough. Editing a source exits example mode.':mode.value==='manual'?'Copy a prepared prompt into your AI chat, then paste the response back.':mode.value==='local'?'Requires a browser with an installed Prompt API model. No upload.':''
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',String(page===b.dataset.page)))
  out.replaceChildren()
  if(!rows.length){
@@ -130,7 +163,7 @@ function render(){
   button(box,'Explore a sample year →',()=>$('demo').click(),'primary')
   return
  }
- node(out,'small',guided?'GUIDED EXAMPLE · PREWRITTEN':mode.value==='cloud'?'GEMINI FLASH':'ON-DEVICE AI')
+ node(out,'small',guided?'GUIDED EXAMPLE · PREWRITTEN':mode.value==='cloud'?'GEMINI FLASH':mode.value==='manual'?'YOUR AI CHAT':'ON-DEVICE AI')
  node(out,'h2',({review:'Your year in focus',ask:'Challenge a conclusion',plan:'Experiments for next year',story:'Your shareable story'})[page])
  if(page==='ask'){
   if(guided)button(out,'Could late nights explain March?',()=>run('ask','Could late nights explain March?'))

@@ -6,7 +6,7 @@ PromptWars Raipur warm-up. [Open the app](https://umashankar21.github.io/promptw
 
 1. Explore the fictional sample to see the flow. The guided walkthrough is prewritten. Choose an AI engine to analyze the sample live or add your own dated entries.
 2. Paste one entry per line or import text, a spreadsheet export or calendar. Mark sensitive entries private before analysis.
-3. Use an installed browser Prompt API model or supply your own temporary, restricted Gemini API key for Gemini Flash. Select Analyze my year.
+3. Use an installed browser Prompt API model or supply your own temporary, restricted Gemini API key for Gemini Flash. Alternatively choose **Use my AI chat**, select Analyze my year, inspect the generated prompt, paste it into a fresh chat and paste the complete JSON response back for validation. This manual route needs no API key. Never include private context from an earlier chat in the share step.
 4. Inspect a source. Ask “Which months drained me most?” or challenge a claim. The plan uses the latest response. The shareable story starts fresh with public entries only. Check the text before copying or downloading.
 
 ## How it works

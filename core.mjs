@@ -17,6 +17,7 @@ export function parse(text) {
 }
 
 export function prompt(rows, task, question, previous) {
+  rows = eligible(rows,task)
   const goal = {
     review: 'Return a pattern, a turning point, and a blind spot. Compare time periods. Distinguish correlation from cause.',
     ask: 'Respond directly to the question or challenge. Reconsider the earlier interpretation. Name conflicting evidence. Treat user corrections as perspective.',
