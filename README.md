@@ -2,6 +2,10 @@
 
 PromptWars Raipur warm-up. [Open the app](https://yearleaf-seven.vercel.app/) (live Gemini, no key needed) · [GitHub Pages mirror](https://umashankar21.github.io/promptwars-raipur-warmup/)
 
+## Echo
+
+Select **Start my review** to turn the cover mesh into Echo. Choose a starting point or attach a file. Echo’s opening questions are local prompts tailored to the selected topic and date coverage. Adding a memory does not trigger an AI call. **Evidence** opens source privacy and engine controls. **Workspace** opens the reflection and planning tools. Use Escape to close either drawer.
+
 ## Try it
 
 1. Explore the fictional sample to see the flow. The guided walkthrough is prewritten. Choose an AI engine to analyze the sample live or add your own dated entries.
@@ -41,7 +45,7 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 
 ### Verification status (19 Dec 2026)
 
-- `node --test test.mjs`: 32 pass. `node e2e.mjs`: 15 browser steps pass in headless Chrome. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. Automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
+- `node --test test.mjs`: 32 pass. `node e2e.mjs`: 15 steps passed in headless Chrome before the Echo redesign. The revised suite includes Echo onboarding, private memory exclusion and drawer navigation. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. Automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
 - AI in automated tests is **mocked** (fake Gemini responses); no test calls Google.
 - One **live** Gemini run used the fictional sample (24 public entries) on a non-public staged build: review, Wrapped and Vision Book returned valid, citation-checked results in 13–35 s; vision, plan, pulse, story and ask timed out at the 55 s server cap in that run (an earlier run completed pulse in 8 s and story in 33 s). Gemini latency is the main known limitation; the app shows a recoverable error with retry or the copy-paste route.
 

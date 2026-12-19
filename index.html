@@ -6,8 +6,9 @@
 <meta name="yearleaf-api" content="https://yearleaf-seven.vercel.app/api/analyze">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://yearleaf-seven.vercel.app; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Yearleaf — Year in review</title>
-<link rel="stylesheet" href="style.css?v=42">
-<script type="module" src="app.mjs?v=42"></script>
+<link rel="stylesheet" href="style.css?v=43">
+<script type="module" src="app.mjs?v=43"></script>
+<link rel="stylesheet" href="echo.css?v=43">
 </head>
 <body>
 <header><button id="home" aria-label="Yearleaf home"><i></i> Yearleaf</button>
@@ -20,10 +21,13 @@
 <p>Find the turning points in your notes, see what changed and decide what’s worth repeating.</p>
 <div class="line"><button id="begin" class="primary">Start my review &nbsp; ↗</button><button id="explore">Explore sample &nbsp; →</button></div>
 <p class="hint">Start as a guest. Save privately on this browser when you’re ready.</p></div>
-<div id="yearweave"><div class="dial" aria-hidden="true"><svg viewBox="-165 -165 330 330" fill="none" stroke="currentColor" stroke-width=".75"><defs><ellipse id="thread" rx="139" ry="76"/></defs>
+<div id="coverSlot"><div id="yearweave"><div class="dial" aria-hidden="true"><svg viewBox="-165 -165 330 330" fill="none" stroke="currentColor" stroke-width=".75"><defs><ellipse id="thread" rx="139" ry="76"/></defs>
 <g class="strand"></g><g class="strand"></g>
+<defs><radialGradient id="jade" cx="34%" cy="22%" r="80%">
+<stop stop-color="#e6ffbc"/><stop offset=".34" stop-color="#75e2ad"/><stop offset=".73" stop-color="#087962"/><stop offset="1" stop-color="#073f3a"/></radialGradient></defs>
+<g id="sculpture"></g>
 <g class="months"></g>
-</svg><div>2026<small>JAN — DEC</small></div></div><button type="button" class="motion">Pause Yearweave</button></div>
+</svg><div>2026<small>JAN — DEC</small></div></div><button type="button" class="motion">Pause Yearweave</button></div></div>
 </div>
 <div class="sectionTitle"><h2>A designer’s year <em>in Raipur</em></h2><span>Fictional recap · 26 entries</span></div>
 <div class="tiles">
@@ -33,15 +37,39 @@
 </div>
 </section>
 <section id="workspace" hidden>
-<div class="sectionTitle"><h2 id="workspaceTitle" tabindex="-1">Your review</h2><span id="session"></span></div>
+<div class="echoBar">
+<button id="toolsBtn" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16M2 10h12M2 16h16"/></svg>Workspace</button>
+<span id="session"></span>
+<button id="sourcesBtn" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5V3h6l2 2h8v12H2zM2 8h16"/></svg>Evidence <span id="total"></span></button>
+</div>
 <p id="notice" role="status"></p>
-<div class="grid">
-<aside>
-<h2>Your evidence <span id="count"></span></h2>
-<label for="notes">Paste notes, one entry per line</label>
-<textarea id="notes" rows="4" maxlength="32000" placeholder="Mar 12 — Three launches in one week. Felt drained."></textarea>
-<div class="line"><button id="add">Add notes</button><label class="upload">Import file<input id="file" type="file" accept=".csv,.txt,.md,.ics,.tsv,.text,.log" aria-label="Import file"></label></div>
-<p class="hint">Journals, retros (dated headings), CSV/TSV with a header row or ICS · 32 KB per file<br>Up to 150 entries and 32,000 characters total.</p>
+<div id="conversation">
+<div id="echoSlot"></div>
+<h2 id="workspaceTitle" tabindex="-1">Echo</h2>
+<section id="guide" aria-labelledby="welcome">
+<h3 id="welcome">What stayed <em>with you?</em></h3>
+<div id="lastMemory" hidden></div>
+<p id="lead" aria-live="polite">I’m Echo. Let’s start with one moment from your year.</p>
+<div id="starters">
+<button data-lens="win"><svg viewBox="0 0 56 44" aria-hidden="true"><circle cx="28" cy="22" r="18"/><path d="M28 1Q29 21 49 22Q29 23 28 43Q27 23 7 22Q27 21 28 1"/></svg>A small win</button>
+<button data-lens="hard"><svg viewBox="0 0 56 44" aria-hidden="true"><circle cx="35" cy="18" r="14"/><path d="M2 34L18 8L34 34Z M23 34L39 16L54 34Z"/></svg>A hard stretch</button>
+<button data-lens="shift"><svg viewBox="0 0 56 44" aria-hidden="true"><circle cx="21" cy="19" r="16"/><path d="M17 40Q40 40 43 7Q14 9 17 40M17 40L36 15"/></svg>A turning point</button>
+</div>
+<div id="composerSlot">
+<div id="composer">
+<label for="notes" class="sr">Share a memory or paste dated notes, one entry per line</label>
+<textarea id="notes" rows="3" maxlength="32000" placeholder="In March, something changed when…"></textarea>
+<div class="composerActions"><label class="upload"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10l-7 7a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l8-8"/></svg>Attach<input id="file" type="file" accept=".csv,.txt,.md,.ics,.tsv,.text,.log" aria-label="Import file"></label>
+<button id="add" class="primary" aria-label="Add notes to this review">Add memory ↑</button></div>
+</div>
+</div>
+<p id="consent" class="hint"></p>
+<div class="guideActions"><button id="selectEngine">Analysis settings</button><button id="startAnalysis" class="primary">Reflect with Echo →</button><button id="tryDemo">Explore a sample year →</button></div>
+</section>
+<dialog class="drawer" id="library" aria-labelledby="evidenceTitle">
+<div class="drawerTop"><h2 id="evidenceTitle">Your evidence <span id="count"></span></h2><button data-close aria-label="Close evidence">×</button></div>
+<div id="drawerComposer"></div>
+<p class="hint">Paste one entry per line or add a journal, CSV, TSV or ICS file. Up to 32 KB per file, 150 entries and 32,000 characters total.</p>
 <div id="sources"></div>
 <label class="check"><input type="checkbox" id="includePrivate"> Include private entries in AI analysis</label>
 <p class="hint">Private entries stay out of AI requests unless you tick this. They are always excluded from the shareable story.</p>
@@ -52,11 +80,15 @@
 <p class="hint">Analysis sends included notes to Google. Private entries are sent only if you tick Include private entries. Questions and plans include prior findings. Use a restricted temporary key. API fees may apply. The API key is never saved.</p>
 </div>
 <p id="engine" class="hint"></p>
+<p id="drawerMessage" role="status"></p>
 <button class="primary" id="review">Analyze my year →</button>
 <button id="demo">Load guided example</button>
-</aside>
+</dialog>
+<dialog class="drawer" id="tools" aria-labelledby="toolsTitle">
+<div class="drawerTop"><h2 id="toolsTitle">Workspace</h2><button data-close aria-label="Close workspace">×</button></div>
+<nav aria-label="Review sections"><small>REFLECT</small><button data-page="review">Insights</button><button data-page="wrapped">Wrapped</button><button data-page="ask">Ask &amp; revise</button><small>IMAGINE</small><button data-page="vision">Vision Board</button><button data-page="book">Vision Book</button><small>GROW</small><button data-page="plan">Planner</button><button data-page="tracker">Tracker</button><button data-page="pulse">Growth Pulse</button><button data-page="story">Story Studio</button></nav></dialog>
 <article>
-<nav aria-label="Review sections"><button data-page="review">Insights</button><button data-page="wrapped">Wrapped</button><button data-page="ask">Ask &amp; revise</button><button data-page="vision">Vision Board</button><button data-page="book">Vision Book</button><button data-page="plan">Planner</button><button data-page="tracker">Tracker</button><button data-page="pulse">Growth Pulse</button><button data-page="story">Story Studio</button></nav>
+<div id="shortcuts"><button id="returnChat">Ask Echo</button><button id="returnReview">Insights</button><button id="openWrapped">Year Wrapped</button></div>
 <p id="status" role="status"></p><button id="cancel" hidden>Cancel</button>
 <div id="output"></div>
 </article>

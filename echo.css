@@ -1,0 +1,108 @@
+/* The only persistent controls are the notebook and two contextual drawers. */
+body:has(#workspace:not([hidden])) {
+  background:radial-gradient(ellipse at 54% 24%,#e1f2e6,transparent 42%),
+    radial-gradient(ellipse at 12% 94%,#f4e5d2,transparent 42%),#f9f8f2 fixed;
+}
+.sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.echoBar,.composerActions,.drawerTop,#shortcuts,.guideActions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.echoBar{border-top:1px solid var(--line);padding:12px 0}
+.echoBar button,.composerActions .upload{display:inline-flex;align-items:center;gap:9px}
+.echoBar svg,.upload svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#session{font-size:13px;color:var(--muted)}
+#conversation{margin:0 auto;width:min(100%,900px);text-align:center}
+#conversation.introChat{width:min(100%,730px);padding-top:clamp(0px,3vh,38px)}
+#workspaceTitle{font:700 12px/1.4 system-ui;color:var(--accent);letter-spacing:.2em;text-transform:uppercase;margin:0 0 13px}
+#workspaceTitle:focus{outline:none}
+#welcome{font-size:clamp(38px,5.3vw,73px);line-height:1.04;letter-spacing:-.062em;text-wrap:balance;margin:0 0 13px}
+#lead{font-size:clamp(16px,1.45vw,19px);color:var(--muted);text-wrap:balance;margin:0 auto 26px}
+#starters{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+#starters button{border:1px solid #ffffffea;border-radius:20px;background:linear-gradient(115deg,#fffaf1,#f6e8c6);padding:13px 15px;display:flex;align-items:center;gap:9px;text-align:left;font-weight:550;box-shadow:0 4px 14px #37473607}
+#starters button:nth-child(2){background:linear-gradient(115deg,#fffaf7,#f8dbce)}
+#starters button:nth-child(3){background:linear-gradient(115deg,#f8fff9,#d6e9d9)}
+#starters button:is(:hover,[aria-pressed=true]){border-color:var(--accent)}
+#starters svg{width:46px;flex:none;fill:#f1c567}
+#starters path{fill:#a86b13}
+#starters button:nth-child(2) svg{fill:#f2b589}
+#starters button:nth-child(2) path{fill:#ac5237;fill-opacity:.8}
+#starters button:nth-child(3) svg{fill:#accf99}
+#starters button:nth-child(3) path{stroke:#175f48;fill:#44845b}
+#composer,.askComposer{background:#fffffff2;border-radius:25px;border:1px solid #d8e2d9;padding:16px;box-shadow:0 18px 50px #14392d0e,0 3px 9px #14392d06;text-align:left}
+#composer:focus-within,.askComposer:focus-within{border-color:#2e745f}
+#composer textarea,.askComposer textarea{background:none;border:none;padding:5px 8px;resize:vertical;min-height:74px}
+#composer textarea:focus,.askComposer textarea:focus{outline-offset:1px}
+.composerActions{margin-top:10px}
+.composerActions .upload{background:transparent;border:none;padding:8px}
+.composerActions .upload:hover{background:#edf4ec}
+#consent{margin:18px 0 5px}
+.guideActions,#shortcuts{justify-content:center;flex-wrap:wrap}
+#selectEngine,#tryDemo{border:0;background:transparent;color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+#conversation article{background:none;border:0;box-shadow:none;backdrop-filter:none;text-align:left;padding:0}
+#workspace #conversation article{padding:0}
+#output:empty,#status:empty{display:none}
+#status{text-align:center;margin:16px auto 0;max-width:65ch}
+#shortcuts button[aria-current=true]{background:var(--ink);color:white}
+#output .asked{width:fit-content;max-width:85%;margin:24px 0 20px auto;background:#dcebdc;border-radius:22px 22px 4px 22px;padding:13px 20px}
+.pastReply{max-width:70ch;padding-left:22px;border-left:2px solid #88b59d}
+.askComposer{margin:25px auto;position:sticky;bottom:12px;z-index:2}
+.askComposer label{margin:0 0 5px 8px}
+.askComposer button{display:block;margin:6px 0 0 auto}
+#output>.card{background:#ffffffab;border:1px solid white;border-radius:22px;margin:14px 0;padding:clamp(16px,3vw,30px)}
+#output>.card p{max-width:70ch}
+#conversation .drawer{position:fixed;inset:0 0 0 auto;width:min(445px,100%);margin:0;max-height:100dvh;height:100dvh;max-width:100%;border-radius:24px 0 0 24px;background:#f7f8f3;padding:22px;text-align:left;overscroll-behavior:contain}
+#conversation #tools{inset:0 auto 0 0;border-radius:0 24px 24px 0;width:min(340px,95%)}
+.drawerTop{margin-bottom:16px}
+.drawerTop button{font-size:24px;padding:0;width:44px}
+.drawerTop h2{margin:0;font-size:30px}
+.drawer>button{margin-top:10px;width:100%}
+#workspace #tools nav{display:flex;flex-direction:column;align-items:stretch;gap:3px;border:none;overflow:visible}
+#workspace #tools nav button{text-align:left;border-radius:14px;padding:12px 16px;font-size:16px}
+#tools nav small{margin:18px 0 6px 14px}
+#library .source{background:white}
+#library #sources{max-height:42dvh}
+body:has(.drawer[open]){overflow:hidden}
+#workspace~footer{text-align:center}
+#coverSlot{min-width:0}
+#echoSlot{width:80px;margin:0 auto 4px}
+.introChat #echoSlot{width:clamp(108px,15vh,154px)}
+#yearweave.orb .dial{width:100%;display:grid}
+#yearweave.orb .dial div{display:none}
+#yearweave.orb .motion{position:absolute;inset:auto -24px 0 auto;width:40px;height:40px;min-height:40px;font-size:0;padding:0;margin:0}
+.orb .motion::after{content:"Ⅱ";font:600 13px system-ui}
+.orb .motion[data-paused=true]::after{content:"▶"}
+#sculpture{opacity:0}
+.orb #sculpture{opacity:1;transform-origin:0 0}
+.orb :is(.strand,.months){opacity:0}
+.orb svg{filter:drop-shadow(0 8px 14px #2d90502a)}
+@keyframes breathe{from{transform:scale(.92,.95) rotate(-6deg)}to{transform:scale(1.025,1) rotate(8deg)}}
+@keyframes slideIn{from{transform:translateX(var(--offset,12%));opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+ .orb #sculpture{animation:breathe 3.6s ease-in-out infinite alternate}
+ .working .orb #sculpture{animation-duration:1.15s}
+ .orb.still #sculpture{animation-play-state:paused}
+ #sculpture,.months,.strand{transition:opacity .55s ease}
+ .orb #sculpture{transition-delay:.22s}
+ .drawer[open]{animation:slideIn .25s ease-out}
+ #tools{--offset:-12%}
+}
+@media(max-width:680px){
+ #starters button{flex-direction:column;text-align:center;justify-content:center;gap:5px;font-size:13px;line-height:1.25;padding:10px 4px;border-radius:15px}
+ #starters{gap:7px;margin-bottom:12px}
+ #starters svg{width:36px}
+ #session{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .echoBar button,#shortcuts button{padding:8px 12px;font-size:13px}
+ #shortcuts{gap:5px}
+ #conversation.introChat{padding-top:4px}
+ #lead{margin-bottom:18px}
+ #composer,.askComposer{padding:11px;border-radius:20px}
+ #conversation .drawer{padding:16px}
+ #yearweave.orb .motion{right:-33px}
+ .askComposer{position:static}
+ #workspaceTitle{margin-bottom:8px}
+ #consent{font-size:13px}
+}
+#lastMemory{width:fit-content;max-width:85%;margin:22px 0 20px auto;padding:12px 18px;background:#d9eadd;border-radius:18px 18px 4px 18px;overflow-wrap:anywhere;text-align:left}
+#drawerMessage:empty{display:none}
+#drawerMessage{font-size:14px}
+#conversation:has(#lastMemory:not([hidden])) #echoSlot{width:86px}
+#conversation:has(#lastMemory:not([hidden])) #welcome{font-size:clamp(30px,4vw,50px)}
+body.morphing{overflow-x:clip}

@@ -1,4 +1,5 @@
-import {attachYearweave} from './yearweave.mjs'
+import {attachYearweave} from './yearweave.mjs?v=43'
+import {setupEcho} from './echo.mjs?v=43'
 import {renderWrapped} from './wrapped.mjs'
 import {renderVision} from './vision.mjs'
 import {renderBook} from './book.mjs'
@@ -13,7 +14,8 @@ import {example, notes, privateIds} from './example.mjs?v=41'
 import {createBook, openBook, seal} from './vault.mjs?v=41'
 
 import {$, node, button, status} from './dom.mjs'
-attachYearweave($('yearweave'))
+const morph = attachYearweave($('yearweave'))
+const echo = setupEcho({show, analyze: () => $('review').click(), demo: () => $('demo').click()})
 const out = $('output'), mode = $('mode')
 mode.value = 'manual'
 
@@ -29,7 +31,7 @@ async function detectHosted() {
     if (r.ok && (await r.json()).configured) {
       hostedEndpoint = url
       $('hostedOption').disabled = false
-      if (!rows.length || (!guided && mode.value === 'manual' && !results.review)) mode.value = 'hosted'
+      if (!rows.length && mode.value === 'manual' && !$('notes').value) mode.value = 'hosted'
       render()
     }
   } catch {}
@@ -44,10 +46,12 @@ const uid = prefix => prefix + '-' + (++uidSeq) + '-' + Math.random().toString(3
 function stop() {
   active?.abort()
   active = null
+  $('conversation').classList.remove('working')
   $('cancel').hidden = true
   out.removeAttribute('aria-busy')
 }
 function resetWorkspaceData() {
+  echo.reset()
   clearModelCache()
   $('includePrivate').checked = false
   pendingQuestion = ''
@@ -118,7 +122,7 @@ function sources() {
     checkBox.setAttribute('aria-label', 'Private entry ' + row.id)
     tag.prepend(checkBox)
     checkBox.onchange = () => { row.private = checkBox.checked; rows = rows.slice(); change(); $('source' + row.id)?.querySelector('input').focus() }
-    button(line, 'Remove', () => { rows = rows.filter(r => r !== row); change(); $('notes').focus() }).setAttribute('aria-label', 'Remove entry ' + row.id)
+    button(line, 'Remove', () => { rows = rows.filter(r => r !== row); change(); if (!rows.length) echo.close(); $('notes').focus() }).setAttribute('aria-label', 'Remove entry ' + row.id)
   }
 }
 
@@ -132,9 +136,11 @@ function add(text) {
   if (guided) resetWorkspaceData()
   rows = current.concat(fresh.map(r => ({...r, id: ++sequence, private: false})))
   focusMonth = null
+  page = 'review'
+  echo.close()
   change()
   const undated = fresh.filter(r => !r.month).length
-  status(fresh.length + ' entries added' + (duplicates.length ? ', ' + duplicates.length + ' duplicates skipped' : '') + (undated ? ', ' + undated + ' without a date' : '') + '. Check privacy before analysis.')
+  status(fresh.length + (fresh.length === 1 ? ' entry added' : ' entries added') + (duplicates.length ? ', ' + duplicates.length + ' duplicates skipped' : '') + (undated ? ', ' + undated + ' without a date' : '') + '. Check privacy before analysis.')
 }
 $('add').onclick = () => { try { add($('notes').value); $('notes').value = '' } catch (e) { status(e.message) } }
 $('file').onchange = async e => {
@@ -173,9 +179,10 @@ function syncBookFromItems(items) {
 }
 
 $('demo').onclick = () => {
-  if (rows.length && !guided && !confirm('Replace your evidence with fictional examples?')) return
+  if ((rows.length || $('notes').value.trim()) && !guided && !confirm('Replace your evidence with fictional examples?')) return
   stop()
   resetWorkspaceData()
+  $('notes').value = ''
   sequence = notes.length
   rows = sample()
   guided = true
@@ -209,7 +216,7 @@ $('reset').onclick = () => {
   }
 }
 mode.onchange = () => {
-  if (mode.value === 'sample') { mode.value = defaultMode(); change(); $('demo').click(); return }
+  if (mode.value === 'sample') { mode.value = defaultMode(); $('demo').click(); return }
   if (mode.value !== 'cloud') { $('key').value = ''; clearModelCache() }
   change()
 }
@@ -218,10 +225,12 @@ $('review').onclick = () => run('review')
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.page))
 
 function show(next) {
-  workspace()
+  echo.close()
   page = next
   render()
-  if (matchMedia('(max-width:800px)').matches && rows.length) $('status').scrollIntoView({block: 'center'})
+  workspace()
+  if (rows.length) window.scrollTo(0,0)
+  if (page === 'ask' && !results.ask && $('question')) $('question').focus()
 }
 const previousFor = task => ['vision','story'].includes(task) ? [] : task === 'plan' ? [...(results.review || []), ...(results.ask || [])] : results.review
 const extraFor = task => task === 'story' ? {} : {
@@ -254,6 +263,13 @@ function taskRecords(task) {
 async function run(task, question = '') {
   if (!rows.length) return status('Add entries or load the example first.')
   const input = taskRecords(task)
+  if (task === 'review' && !guided && $('notes').value.trim()) {
+    if ($('drawerComposer').contains($('notes'))) echo.openEvidence()
+    else echo.close()
+    status('Add your draft memory first, or clear it to continue.')
+    $('notes').focus()
+    return
+  }
   if (!input.length && task==='vision') return status('Approve a cited insight or add a tile manually first.')
   if (!input.length) return status(task === 'story' ? 'Select at least one public entry for the story.' : 'All entries are private. Tick “Include private entries” to analyze them.')
   if (task === 'ask' && !question.trim()) return status('Enter a question or correction.')
@@ -267,7 +283,7 @@ async function run(task, question = '') {
   }
   const key = mode.value === 'cloud' ? $('key').value.trim() : ''
   if (mode.value === 'hosted' && !hostedEndpoint) return status('Yearleaf AI is unavailable here. Choose another engine.')
-  if (mode.value === 'cloud' && !key) { status('Enter your Gemini API key.'); return $('key').focus() }
+  if (mode.value === 'cloud' && !key) { echo.openEvidence(); status('Enter your Gemini API key.'); return $('key').focus() }
   stop()
   const request = active = new AbortController()
   const timer = setTimeout(() => request.abort(), 60000)
@@ -334,7 +350,7 @@ function timeline() {
   for (const [value, text] of [[p.total, 'entries'], [p.covered + '/12', 'months'], [p.private, 'private'], [p.busiest ? p.busiest.month : '—', 'busiest']]) {
     const f = node(facts, 'span', '')
     node(f, 'strong', String(value))
-    f.append(' ' + text)
+    f.append(' ' + (value === 1 && text === 'entries' ? 'entry' : text))
   }
   if (p.year) {
     const turns = new Set((results.review || []).filter(i => i.kind === 'turning point' && i.month).map(i => i.month))
@@ -343,7 +359,7 @@ function timeline() {
     chart.setAttribute('role', 'group')
     chart.setAttribute('aria-label', 'Entries per month in ' + p.year + '. Select a month to filter evidence.')
     for (const m of p.months) {
-      const b = button(chart, '', () => { focusMonth = focusMonth === m.key ? null : m.key; render(); if (focusMonth) status('Evidence filtered to ' + m.name + '.'); $('m' + m.key)?.focus() }, 'month ' + m.mood + (focusMonth === m.key ? ' on' : ''))
+      const b = button(chart, '', () => { focusMonth = focusMonth === m.key ? null : m.key; render(); if (focusMonth) status('Evidence filtered to ' + m.name + '.'); $('m' + m.key)?.focus(); if (focusMonth) echo.openEvidence() }, 'month ' + m.mood + (focusMonth === m.key ? ' on' : ''))
       b.id = 'm' + m.key
       b.disabled = !m.count
       b.setAttribute('aria-pressed', String(focusMonth === m.key))
@@ -370,6 +386,7 @@ function evidence(card, item) {
   for (const id of item.ids || []) button(line, 'Source ' + id, () => {
     focusMonth = null; sources(); const el = $('source' + id)
     if (!el) return
+    echo.openEvidence()
     el.scrollIntoView({block: 'nearest'}); el.focus({preventScroll: true}); el.classList.add('flash')
     setTimeout(() => el.classList.remove('flash'), 1600)
   }, 'chip').setAttribute('aria-label', 'Go to source ' + id)
@@ -417,12 +434,13 @@ function convertToGoal(title, ids = [], linkedTileId = '', details = {}) {
 }
 
 function askBox(prefill = '') {
-  const labelEl = node(out, 'label', 'Ask a question or correct an assumption')
+  const chat = node(out,'div','','askComposer')
+  const labelEl = node(chat, 'label', 'Ask a question or correct an assumption')
   labelEl.htmlFor = 'question'
-  const q = node(out, 'textarea', '')
+  const q = node(chat, 'textarea', '')
   q.id = 'question'; q.maxLength = 800; q.placeholder = 'Which months drained me most, and why?'; q.value = prefill
   q.onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run('ask', q.value) }
-  button(out, 'Ask analyst', () => run('ask', q.value), 'primary')
+  button(chat, 'Ask Echo ↑', () => run('ask', q.value), 'primary')
   return q
 }
 
@@ -442,22 +460,17 @@ const state = {
 function render() {
   sessionLabel()
   sources()
+  $('review').disabled = !rows.length || !taskRecords('review').length
   $('cloud').hidden = mode.value !== 'cloud'
   $('hostedOption').disabled = !hostedEndpoint
   $('engine').textContent = guided ? 'Prewritten walkthrough. Editing a source exits example mode.' : mode.value === 'manual' ? 'Copy a prepared prompt into your AI chat, then paste the response back.' : mode.value === 'local' ? 'Requires a browser with an installed Prompt API model. No upload.' : mode.value === 'hosted' ? 'Live Gemini analysis through Yearleaf. No key needed. Entries are sent to Google for this request only and are not stored.' : 'Live analysis with Gemini Flash using your key.'
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', String(page === b.dataset.page)))
-  const tabs = document.querySelector('nav[aria-label="Review sections"]')
-  const selected = tabs?.querySelector('[aria-current=true]')
-  if (selected && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, selected.offsetLeft - tabs.offsetLeft - 16)
+  const setup = (!rows.length && page !== 'tracker') || (page === 'review' && !results.review && !manual && !failure && !active)
+  echo.update({rows, page, setup, profile:overview(), mode:mode.value, included:taskRecords('review').length, busy:!!active})
   if (out.getAttribute('aria-busy')) return
   out.replaceChildren()
-  if (!rows.length && page !== 'tracker') {
-    const box = node(out, 'div', '', 'empty')
-    node(box, 'small', '01   /   BEGIN')
-    node(box, 'h2', 'Start with a few moments.')
-    node(box, 'p', 'Add dated notes, a CSV or a calendar export. Yearleaf counts months, gaps and duplicates first, then the AI interprets them with citations you can open.')
-    node(box, 'p', 'Meet a product designer in Raipur building a booking app for repair shops. Explore 26 fictional entries from January to December 2026, including two marked private.', 'hint')
-    button(box, 'Explore a sample year →', () => $('demo').click(), 'primary')
+  if (setup) {
+    if (rows.length) timeline()
     return
   }
 
@@ -495,10 +508,11 @@ function render() {
 
   if (page === 'ask') {
     if (guided) button(out, 'Was it launches or missing support cover?', () => run('ask', 'Was it launches or missing support cover?'))
-    else askBox(pendingQuestion)
-    pendingQuestion = ''
-    for (const t of results.thread || []) { if (t.question !== results.question) node(out, 'p', 'Earlier: ' + t.question, 'hint') }
-    if (results.question) node(out, 'p', 'You asked: ' + results.question, 'asked')
+    for (const t of (results.thread || []).slice(0,-1)) {
+      node(out, 'p', t.question, 'asked')
+      node(out, 'p', t.answer, 'pastReply')
+    }
+    if (results.question) node(out, 'p', results.question, 'asked')
   }
   if (page !== 'ask' && !results[page]) button(out, ({review: 'Analyze entries', plan: guided ? 'Show prewritten plan' : 'Build my plan'})[page], () => run(page), 'primary')
 
@@ -544,6 +558,10 @@ function render() {
     if (page === 'review') button(line, 'Ask a follow-up', () => show('ask'))
     button(line, page === 'plan' ? 'Open Tracker →' : guided ? 'Show prewritten plan' : 'Build my plan →', () => page === 'plan' ? show('tracker') : run('plan'), 'primary')
   }
+  if (page === 'ask' && !guided) {
+    askBox(pendingQuestion)
+    pendingQuestion = ''
+  }
 }
 
 const storageName = 'yearleaf.notebook.v1'
@@ -557,22 +575,22 @@ function sessionLabel() {
   $('begin').textContent = rows.length ? 'Resume review →' : 'Start my review ↗'
 }
 function workspace() {
-  $('landing').hidden = true
-  $('workspace').hidden = false
+  if ($('workspace').hidden) morph(true)
   sessionLabel()
 }
 $('home').onclick = () => {
-  $('workspace').hidden = true
-  $('landing').hidden = false
+  echo.close()
+  morph(false)
   sessionLabel()
   window.scrollTo(0, 0)
 }
-$('begin').onclick = () => { workspace(); $('workspaceTitle').focus() }
+$('begin').onclick = () => { workspace(); $('workspaceTitle').focus({preventScroll:true}) }
 $('explore').onclick = () => $('demo').click()
 document.querySelectorAll('.tile').forEach((tile, i) => tile.onclick = () => {
   if (rows.length && !guided) return $('demo').click()
   $('demo').click()
   const entry = $('source' + [25, 16, 18][i])
+  if (entry) echo.openEvidence()
   entry?.focus()
   entry?.scrollIntoView({block: 'center'})
 })

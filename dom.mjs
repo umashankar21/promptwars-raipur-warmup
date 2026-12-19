@@ -26,4 +26,7 @@ export function selectField(parent, options, value, ariaLabel, onChange) {
   return s
 }
 
-export function status(message) { $('status').textContent = message }
+export function status(message) {
+  $('status').textContent = message
+  if ($('library')?.open) $('drawerMessage').textContent = message
+}
