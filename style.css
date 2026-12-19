@@ -227,5 +227,24 @@ nav button{font-size:13px;padding:8px 12px}
 .check{display:flex;align-items:center;gap:8px;font-weight:600}
 .check input{width:18px;height:18px;margin:0}
 .source.flash{outline:3px solid var(--accent);outline-offset:2px}
-/* Narrow screens: one scrollable row of section tabs instead of five wrapped rows */
-@media(max-width:760px){nav[aria-label="Review sections"]{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}nav[aria-label="Review sections"]::-webkit-scrollbar{display:none}nav[aria-label="Review sections"] button{flex:none;scroll-snap-align:start;white-space:nowrap}}
+
+/* Yearweave keeps its center fixed as two projected rings drift apart. */
+#yearweave{position:relative}
+#yearweave .motion{position:absolute;bottom:0;right:0;font-size:12px;min-height:36px;padding:7px 13px}
+.strand{transform-origin:0 0;animation:orbit 64s linear infinite}
+.strand+ .strand{animation:drift 38s linear infinite;stroke:#48714c}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes drift{0%{transform:rotate(0deg)}50%{transform:rotate(-180deg) scale(.94,1.035)}100%{transform:rotate(-360deg)}}
+.still .strand{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.strand{animation:none!important}.motion{display:none}}
+@media(max-width:760px){
+ #yearweave .dial{display:grid;max-width:240px;margin:auto}
+ #yearweave .motion{position:static;display:block;margin:auto}
+ header{height:auto;min-height:72px;flex-wrap:wrap;padding:10px 0}
+ nav[aria-label="Review sections"]{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 4px 12px}
+ nav[aria-label] button{white-space:nowrap;flex:0 0 auto;scroll-snap-align:start}
+ aside,article{max-width:100%;min-width:0}
+}
+[hidden]{display:none!important}
+#output details label{overflow-wrap:anywhere}
+#output details input[type=checkbox]{width:18px;height:18px;margin-right:8px}

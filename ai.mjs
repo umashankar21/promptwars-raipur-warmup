@@ -1,7 +1,8 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=35'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=41'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
+export function clearModelCache() { models.clear() }
 
 // Gemini's responseSchema uses an OpenAPI subset with upper-case type names.
 const gemSchema = s => Object.fromEntries(Object.entries(s).map(([k, v]) =>
@@ -108,6 +109,8 @@ async function hosted(endpoint, rows, task, question, previous, history, extra, 
 // Live analysis only: never substitutes prewritten text. A reply that fails validation gets exactly one repair attempt.
 export async function generate({rows, task, question = '', previous, history = [], extra = {}, engine, key, endpoint, model: preferred, includePrivate = true, signal, fetcher = fetch}) {
   rows = eligible(rows, task, {includePrivate})
+  if (!rows.length) throw Error('No eligible entries.')
+  if (task === 'story') { previous = []; history = []; extra = {}; question = '' }
   if (engine === 'hosted') return hosted(endpoint, rows, task, question, previous, history, extra, signal, fetcher)
   const parts = promptParts(rows, task, question, previous, history, extra)
   const ask = p => engine === 'gemini' ? gemini(key, p, signal, fetcher, preferred) : onDevice(p, signal)

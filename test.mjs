@@ -309,3 +309,32 @@ test('growthMetrics computes self-comparison stats without external benchmarks',
  assert.equal(gm.activities.total,2)
  assert.ok('toneDelta' in gm && 'consistencyDelta' in gm)
 })
+test('Story Studio omits unapproved evidence and all personal context before transport',async()=>{
+ const records=[{id:1,text:'A launch'}, {id:2,text:'hidden',private:true},{id:3,text:'excluded',storyExcluded:true}]
+ let sent
+ const fetcher=async(_,options)=>{
+   sent=JSON.parse(options.body)
+   return Response.json({items:[{kind:'story',title:'Launch',body:'A launch',ids:[1],support:'limited'}]})
+ }
+ await generate({engine:'hosted',rows:records,task:'story',question:'secret',previous:[{body:'secret'}],history:[{question:'secret'}],extra:{goals:[{title:'secret'}]},fetcher})
+ assert.deepEqual(sent.records,[{id:1,text:'A launch'}])
+ assert.doesNotMatch(JSON.stringify(sent),/secret|hidden|excluded/)
+ await assert.rejects(generate({engine:'hosted',rows:records.slice(1),task:'story',fetcher}),/No eligible/)
+})
+
+test('Gemini retries a retired or overloaded Flash model once on a different model',async()=>{
+ for(const status of [404,503]){
+  const {fetcher}=fakeGemini([reply([{title:'grounded',body:'text',ids:[1]}])])
+  const attempts=[]
+  const wrapper=async(url,opts)=>{
+   if(url.endsWith(':generateContent')){
+    attempts.push(url)
+    if(attempts.length===1)return {ok:false,status}
+   }
+   return fetcher(url,opts)
+  }
+  await generate(live(wrapper))
+  assert.equal(attempts.length,2)
+  assert.notEqual(attempts[0],attempts[1])
+ }
+})

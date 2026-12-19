@@ -1,4 +1,4 @@
-import {calendar, delimited, journal, facts, growthMetrics} from './data.mjs?v=35'
+import {calendar, delimited, journal, facts, growthMetrics} from './data.mjs?v=41'
 
 export const LIMITS = {chars: 32000, entries: 150}
 
@@ -117,5 +117,5 @@ export const validate = (raw, rows) => check(raw, rows).items
 
 // Stories never see private entries. Other tasks include them only when the user opts in.
 export function eligible(rows, task, {includePrivate = true} = {}) {
-  return rows.filter(r => !r.private || (includePrivate && task !== 'story'))
+  return rows.filter(r => task === 'story' ? !r.private && !r.storyExcluded : !r.private || includePrivate)
 }
