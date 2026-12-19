@@ -1,6 +1,6 @@
 // Pure transforms from AI replies to workspace state. No DOM, no globals: app.mjs owns state,
 // these functions decide its shape, so privacy markers and defaults are tested in one place.
-import {CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=52'
+import {CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=53'
 
 const CHAPTER_TITLES = {reflection: 'Reflection', lessons: 'Lessons', aspirations: 'Aspirations', priorities: 'Priorities', ahead: 'The Year Ahead'}
 const LAYOUT_CYCLE = ['hero', 'tall', 'wide', 'compact']

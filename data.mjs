@@ -177,19 +177,36 @@ const dominantYear = years => Object.entries(years).sort((a, b) => b[1] - a[1] |
 
 // Deterministic year profile computed from exactly the rows given (callers pass privacy-filtered rows when needed).
 export function profile(rows) {
-  const dated = rows.filter(r => r.month)
-  const years = {}
-  for (const r of dated) years[r.month.slice(0, 4)] = (years[r.month.slice(0, 4)] || 0) + 1
+  // Bucket once, preserving source order. Keep the aggregation local to this privacy selection.
+  const years = Object.create(null), counts = new Map(), buckets = new Map()
+  let undated = 0, ambiguous = 0, privateCount = 0
+  for (const row of rows) {
+    const category = row.category || 'Other'
+    counts.set(category, (counts.get(category) || 0) + 1)
+    if (row.private) privateCount++
+    if (row.ambiguous) ambiguous++
+    const key = row.month
+    if (!key) { undated++; continue }
+    const y = key.slice(0, 4)
+    years[y] = (years[y] || 0) + 1
+    let bucket = buckets.get(key)
+    if (!bucket) {
+      bucket = {ids: [], private: 0, score: 0}
+      buckets.set(key, bucket)
+    }
+    bucket.ids.push(row.id)
+    bucket.score += row.tone || 0
+    if (row.private) bucket.private++
+  }
+  const categories = Object.fromEntries(counts)
   const year = dominantYear(years) || null
   const months = MONTHS.map((name, i) => {
     const key = `${year}-${pad(i + 1)}`
-    const items = dated.filter(r => r.month === key)
-    const score = items.reduce((s, r) => s + (r.tone || 0), 0)
-    return {key, name, count: items.length, ids: items.map(r => r.id), private: items.filter(r => r.private).length, score,
-      mood: !items.length ? 'none' : score <= -2 || score < 0 && items.length < 3 ? 'strained' : score >= 2 || score > 0 && items.length < 3 ? 'positive' : 'mixed'}
+    const {ids, private: hidden, score} = buckets.get(key) || {ids: [], private: 0, score: 0}
+    const count = ids.length
+    const mood = !count ? 'none' : Math.abs(score) < (count < 3 ? 1 : 2) ? 'mixed' : score < 0 ? 'strained' : 'positive'
+    return {key, name, count, ids, private: hidden, score, mood}
   })
-  const categories = {}
-  for (const r of rows) categories[r.category || 'Other'] = (categories[r.category || 'Other'] || 0) + 1
   const covered = months.filter(m => m.count)
   const first = covered[0], last = covered.at(-1)
   const gaps = first ? months.filter(m => !m.count && m.key > first.key && m.key < last.key).map(m => m.name) : []
@@ -198,18 +215,16 @@ export function profile(rows) {
     const [a, b] = [months[i - 1], months[i]]
     if (a.count && b.count && Math.abs(b.score - a.score) >= 3) shifts.push({from: a.name, to: b.name, direction: b.score > a.score ? 'lifted' : 'dipped', ids: [...a.ids, ...b.ids]})
   }
-  const busiest = [...covered].sort((a, b) => b.count - a.count)[0]
+  const busiest = covered.reduce((best, m) => !best || m.count > best.count ? m : best, undefined)
   const warnings = []
   if (rows.length < 8) warnings.push(`Only ${rows.length} entries. Treat patterns as tentative.`)
   if (year && covered.length < 6) warnings.push(`Entries cover ${covered.length} of 12 months in ${year}.`)
   if (gaps.length) warnings.push(`No entries in ${gaps.join(', ')}. Silence is not evidence of a quiet month.`)
   if (Object.keys(years).length > 1) warnings.push(`Entries span ${Object.keys(years).sort().join(', ')}. Timeline shows ${year}; other years are analyzed but not charted.`)
-  const undated = rows.filter(r => !r.month).length
   if (undated) warnings.push(`${undated} ${undated === 1 ? 'entry has' : 'entries have'} no recognisable date.`)
-  const ambiguous = rows.filter(r => r.ambiguous).length
   if (ambiguous) warnings.push(`${ambiguous} numeric ${ambiguous === 1 ? 'date was' : 'dates were'} read day-first.`)
   return {total: rows.length, year: year && +year, months, categories, gaps, shifts, undated, ambiguous, warnings,
-    covered: covered.length, private: rows.filter(r => r.private).length,
+    covered: covered.length, private: privateCount,
     busiest: busiest && {month: busiest.name, count: busiest.count},
     strained: months.filter(m => m.mood === 'strained').map(m => m.name),
     positive: months.filter(m => m.mood === 'positive').map(m => m.name)}
@@ -217,7 +232,10 @@ export function profile(rows) {
 
 // Compact fact sheet handed to the model. Keyword tone is a heuristic, labelled as such.
 export function facts(rows) {
-  const p = profile(rows)
+  return profileFacts(profile(rows))
+}
+
+export function profileFacts(p) {
   return {
     entries: p.total, year: p.year, monthsCovered: p.covered, emptyMonthsInRange: p.gaps, undatedEntries: p.undated,
     perMonth: Object.fromEntries(p.months.filter(m => m.count).map(m => [m.name, {entries: m.count, keywordTone: m.score, ids: m.ids}])),
@@ -240,7 +258,10 @@ export function leaks(output, rows) {
 
 // Deterministic self-comparison Growth Pulse metrics: compares user's own H1 vs H2 & tracker momentum. Never invents benchmarks.
 export function growthMetrics(rows, goals = [], activities = []) {
-  const p = profile(rows)
+  return profileGrowth(profile(rows), goals, activities)
+}
+
+export function profileGrowth(p, goals = [], activities = []) {
   const h1 = p.months.slice(0, 6), h2 = p.months.slice(6, 12)
   const sum = (list, k) => list.reduce((s, m) => s + (m[k] || 0), 0)
   const h1Entries = sum(h1, 'count'), h2Entries = sum(h2, 'count')

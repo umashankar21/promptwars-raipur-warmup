@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=52'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=53'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()
@@ -50,7 +50,7 @@ async function candidates(key, signal, fetcher, preferred) {
 const STOPS = {SAFETY: 'Gemini stopped for safety reasons. Remove sensitive entries and retry.', RECITATION: 'Gemini stopped to avoid quoting a source. Try again.',
   MAX_TOKENS: 'The answer was cut off before it finished. Try fewer entries or a narrower question.', PROHIBITED_CONTENT: 'Gemini declined this content. Remove sensitive entries and retry.'}
 const FALLBACK = new Set([404, 429, 500, 502, 503, 504])
-const HEDGE_MS = 12_000, TOTAL_MS = 52_000, PARALLEL = 3
+const HEDGE_MS = 12_000, TOTAL_MS = 52_000, PARALLEL = 2
 // Gemini 3 models take a thinking level; 2.x models take a token budget. Either is dropped if a model rejects it.
 const thinking = name => +version(name) >= 3 ? {thinkingLevel: 'low'} : {thinkingBudget: 512}
 

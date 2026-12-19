@@ -1,5 +1,5 @@
-import {finale} from './fable.mjs?v=52'
-import {node, button} from './dom.mjs?v=52'
+import {finale} from './fable.mjs?v=53'
+import {node, button} from './dom.mjs?v=53'
 
 const themes = ['pine', 'apricot', 'lagoon', 'plum']
 const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')

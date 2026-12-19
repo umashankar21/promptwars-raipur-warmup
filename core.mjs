@@ -1,4 +1,4 @@
-import {calendar, delimited, journal, facts, growthMetrics} from './data.mjs?v=52'
+import {calendar, delimited, journal, profile, profileFacts, profileGrowth} from './data.mjs?v=53'
 
 export const LIMITS = {chars: 32000, entries: 150}
 
@@ -32,14 +32,15 @@ const GOALS = {
 // System instructions and untrusted data are kept apart so APIs that support a system role can enforce the boundary.
 export function promptParts(rows, task, question, previous, history = [], extra = {}) {
   rows = eligible(rows, task)
-  const goal = GOALS[task]
+  const goal = Object.hasOwn(GOALS, task) && GOALS[task]
   if (!goal || !rows.length) throw Error('No eligible entries.')
+  const summary = profile(rows)
   const context = task === 'story' ? {} : {
     ...(task === 'ask' ? {question} : {}),
     ...(['ask', 'plan', 'vision', 'book'].includes(task) ? {previousFindings: brief(previous), conversation: history.slice(-3)} : {}),
     ...(extra.approved?.length ? {approvedInsights: brief(extra.approved)} : {}),
     ...(extra.goals?.length ? {activeGoals: extra.goals.slice(0, 8).map(({title, progress, status, weeklyAction}) => ({title, progress, status, weeklyAction}))} : {}),
-    ...(task === 'pulse' ? {selfComparison: growthMetrics(rows, extra.goals || [], extra.activities || [])} : {})
+    ...(task === 'pulse' ? {selfComparison: profileGrowth(summary, extra.goals || [], extra.activities || [])} : {})
   }
   const maxItems = task === 'book' || task === 'vision' ? 5 : 4
   const system = [
@@ -48,7 +49,7 @@ export function promptParts(rows, task, question, previous, history = [], extra 
     'Ground every claim in the records. "facts" were computed deterministically from the same records: rely on them for counts and months instead of recounting. keywordTone is a crude word-count heuristic, not a measure of feelings. Never invent details. Flag thin coverage, missing months and uncertainty. No medical, legal or financial diagnoses.',
     'Return JSON only: {"items":[{"kind":"' + KINDS.join('|') + '","title":"short headline","body":"up to 70 words","ids":[record ids that support it],"counter":[record ids that complicate it],"month":"YYYY-MM or empty","support":"strong or limited","uncertainty":"one sentence on what could make this wrong"}],"followups":["up to 3 short questions the user could ask next"]}. Up to ' + maxItems + ' items. Cite only supplied integer ids. If evidence is missing, say so with ids:[] and support:"limited".'
   ].join('\n')
-  const user = JSON.stringify({facts: facts(rows), records: rows.map(({id, text, date, category}) => ({id, date: date || undefined, category, text})), ...context})
+  const user = JSON.stringify({facts: profileFacts(summary), records: rows.map(({id, text, date, category}) => ({id, date: date || undefined, category, text})), ...context})
   return {system, user}
 }
 

@@ -550,9 +550,9 @@ test('hedged fallback: a stuck model does not use up the budget, a slow one can 
  const roll=make({'gemini-9.0-flash':Infinity,'gemini-8.0-flash':Infinity,'gemini-7.0-flash':Infinity,'gemini-6.0-flash':Infinity,'gemini-5.0-flash':10},five.map(n=>({name:'models/'+n,supportedGenerationMethods:['generateContent']})))
  const won=await gemini('hedge-roll',{system:'s',user:'u'},undefined,roll.fetcher,undefined,{attemptMs:60,totalMs:3000})
  assert.equal(won.model,'gemini-5.0-flash','a rolling window reaches the fifth model even when the first four hang')
- assert.equal(roll.peak,3,'never more than three at once')
+ assert.equal(roll.peak,2,'never more than two Gemini calls at once')
  assert.deepEqual(roll.aborted.slice(0,2),['gemini-9.0-flash','gemini-8.0-flash'],'the oldest attempts make room')
- const slow=make({'gemini-9.0-flash':150,'gemini-8.0-flash':400,'gemini-7.0-flash':400,'gemini-3-flash-preview':400})
+ const slow=make({'gemini-9.0-flash':100,'gemini-8.0-flash':400,'gemini-7.0-flash':400,'gemini-3-flash-preview':400})
  assert.equal((await gemini('hedge-b',{system:'s',user:'u'},undefined,slow.fetcher,undefined,{attemptMs:60,totalMs:3000})).model,'gemini-9.0-flash','a slow first model still wins when it answers first')
  const never=make(Object.fromEntries(names.map(n=>[n,Infinity])))
  const err=await gemini('hedge-c',{system:'s',user:'u'},undefined,never.fetcher,undefined,{attemptMs:50,totalMs:4300}).catch(e=>e)
@@ -601,4 +601,23 @@ test('duplicate goals are found whatever the spacing or case, and an empty noteb
   assert.equal(findGoal(goals, 'Protect Mondays'), undefined)
   assert.ok(Object.isFrozen(EMPTY_BOOK))
   assert.deepEqual(Object.keys(EMPTY_BOOK), ['rows', 'results', 'approvedInsights', 'boardTiles', 'bookChapters', 'goals', 'activities', 'storyTheme', 'draft'])
+})
+
+test('full year reads each month once and keeps source order across tied years', () => {
+  let reads = 0
+  const records = Array.from({length:150}, (_, id) => ({
+    id, get month() { reads++; return id % 2 ? '2026-01' : '2025-12' },
+    private: id % 3 === 0, category: '__proto__', tone: 1
+  }))
+  const p = profile(records)
+  assert.equal(reads, 150)
+  assert.equal(p.year, 2026)
+  assert.deepEqual(p.months[0].ids, Array.from({length:75}, (_, i) => 2*i+1))
+  assert.equal(p.months[0].private, 25)
+  assert.equal(p.categories.__proto__, 150)
+  assert.equal(p.private, 50)
+})
+
+test('inherited property names are not analysis tasks', () => {
+  for (const task of ['constructor', '__proto__', 'toString']) assert.throws(() => promptParts(rows, task), /eligible/)
 })
