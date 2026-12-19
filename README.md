@@ -16,7 +16,7 @@ PromptWars Raipur warm-up. [Open the app](https://yearleaf-seven.vercel.app/) (l
 
 ## Echo
 
-Select **Start my review** to turn the cover mesh into Echo. Choose a starting point or attach a file. Echo’s opening questions are local prompts tailored to the selected topic and date coverage. Adding a memory does not trigger an AI call. **Evidence** sits inline in the conversation: it opens with your first entries (sources, privacy, engine and Analyze) and folds away when insights arrive. **Workspace** opens the reflection and planning tools; Escape closes it.
+Select **Start my review** to turn the cover mesh into Echo. Choose a starting point or select **Attach**: a short dialog asks what you are bringing (journal or notes, calendar export, expense or activity CSV, project log, retrospective), filters the file picker to match, explains a mismatched file, and can mark the whole file private. Echo’s opening questions are local prompts tailored to the selected topic and date coverage. Adding a memory does not trigger an AI call. **Evidence** sits inline in the conversation: it opens with your first entries (sources, privacy, engine and Analyze) and folds away when insights arrive. **Workspace** opens the reflection and planning tools; Escape closes it.
 
 ## A fable for your year
 
@@ -45,7 +45,7 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 
 | Requirement | Implementation | Verification |
 | :--- | :--- | :--- |
-| Evidence ingestion (notes, CSV/TSV, ICS, dedupe) | `data.mjs` (`table`, `delimited`, `calendar`, `journal`, `annotate`), `core.mjs` (`parse`) | `test.mjs` + `e2e.mjs` (`import reports duplicates`) |
+| Evidence ingestion (notes, CSV/TSV, ICS, dedupe) | `data.mjs` (`table`, `delimited`, `calendar`, `journal`, `annotate`), `core.mjs` (`parse`) | `test.mjs` (`expense and activity CSVs`) + `e2e.mjs` (`import reports duplicates`, `Attach asks for the evidence type`) |
 | Genuine GenAI analysis + repair + hosted key safety | `ai.mjs` (`generate`, `gemini`, `hosted`, `onDevice`), `api/analyze.js` (`POST`, `readBody`) | `test.mjs` (mocked Gemini: 401/403/404/429/503, repair, origin and rate limits) + `e2e.mjs` (`hosted Gemini`, mocked upstream) |
 | Patterns, turning points, blind spots, counter-evidence, uncertainty | `core.mjs` (`GOALS`, `SCHEMA`, `check`), `app.mjs` (`timeline`, `evidence`, `toggleApprove`) | `test.mjs` + `e2e.mjs` (`sample is explorable`, `manual AI chat`) |
 | Arbitrary questions & challenges with thread memory | `core.mjs` (`promptParts` `ask`), `app.mjs` (`askBox`, `results.thread`) | `test.mjs` + `e2e.mjs` (`challenge pre-fills Ask`) |
@@ -63,7 +63,7 @@ The guided example is prewritten and always labelled as such. Live analysis neve
 
 ### Verification status (19 Dec 2026)
 
-- `node --test test.mjs`: 35 pass (about 80% line coverage with `npm run test:coverage`). `node e2e.mjs`: 16 headless-Chrome steps pass with simulated AI, including Echo onboarding, inline evidence, Workspace navigation and the fable reveal; with `BASE` set, the same journey passes on both live sites. `node perf.mjs` fails if profiling 150 entries exceeds a 16 ms p95 budget. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. An earlier automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
+- `node --test test.mjs`: 35 pass (about 80% line coverage with `npm run test:coverage`). `node e2e.mjs`: 17 headless-Chrome steps pass with simulated AI, including Echo onboarding, inline evidence, Workspace navigation and the fable reveal; with `BASE` set, the same journey passes on both live sites. `node perf.mjs` fails if profiling 150 entries exceeds a 16 ms p95 budget. `node perf.mjs`: profile of 150 entries ≈ 0.6 ms median. An earlier automated a11y audit of the nine views found no unlabelled controls, nameless buttons, missing alt text or duplicate ids.
 - AI in automated tests is **mocked** (fake Gemini responses); no test calls Google.
 - One **live** Gemini run used the fictional sample (24 public entries) on a non-public staged build: review, Wrapped and Vision Book returned valid, citation-checked results in 13–35 s; vision, plan, pulse, story and ask timed out at the 55 s server cap in that run (an earlier run completed pulse in 8 s and story in 33 s). Gemini latency is the main known limitation; the app shows a recoverable error with retry or the copy-paste route.
 

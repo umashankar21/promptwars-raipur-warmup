@@ -1,6 +1,6 @@
-import {$, node, button, selectField, status} from './dom.mjs?v=46'
-import {motifArt, MOTIF_LABELS, PALETTE_LABELS, readPhotoFile} from './studio.mjs?v=46'
-import {LAYOUTS, PALETTES, MOTIFS} from './core.mjs?v=46'
+import {$, node, button, selectField, status} from './dom.mjs?v=47'
+import {motifArt, MOTIF_LABELS, PALETTE_LABELS, readPhotoFile} from './studio.mjs?v=47'
+import {LAYOUTS, PALETTES, MOTIFS} from './core.mjs?v=47'
 
 export function renderVision({out, rows, guided, approvedInsights, uid, render, show, run, convertToGoal, sources, label, state}) {
   const bar = node(out, 'div', '', 'studio-bar')

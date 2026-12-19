@@ -1,4 +1,4 @@
-import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=46'
+import {promptParts, check, eligible, SCHEMA} from './core.mjs?v=47'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/'
 const models = new Map()

@@ -1,19 +1,19 @@
-import {attachYearweave} from './yearweave.mjs?v=46'
-import {setupEcho} from './echo.mjs?v=46'
-import {renderWrapped} from './wrapped.mjs?v=46'
-import {renderVision} from './vision.mjs?v=46'
-import {renderBook} from './book.mjs?v=46'
-import {renderTracker} from './tracker.mjs?v=46'
-import {renderPulse} from './pulse.mjs?v=46'
-import {renderStoryStudio} from './storystudio.mjs?v=46'
-import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=46'
-import {annotate, profile} from './data.mjs?v=46'
-import {generate, clearModelCache} from './ai.mjs?v=46'
-import {example, notes, privateIds} from './example.mjs?v=46'
+import {attachYearweave} from './yearweave.mjs?v=47'
+import {setupEcho} from './echo.mjs?v=47'
+import {renderWrapped} from './wrapped.mjs?v=47'
+import {renderVision} from './vision.mjs?v=47'
+import {renderBook} from './book.mjs?v=47'
+import {renderTracker} from './tracker.mjs?v=47'
+import {renderPulse} from './pulse.mjs?v=47'
+import {renderStoryStudio} from './storystudio.mjs?v=47'
+import {parse, eligible, prompt, check, LIMITS, CHAPTERS, PALETTES, MOTIFS} from './core.mjs?v=47'
+import {annotate, profile} from './data.mjs?v=47'
+import {generate, clearModelCache} from './ai.mjs?v=47'
+import {example, notes, privateIds} from './example.mjs?v=47'
 
-import {createBook, openBook, seal} from './vault.mjs?v=46'
+import {createBook, openBook, seal} from './vault.mjs?v=47'
 
-import {$, node, button, status} from './dom.mjs?v=46'
+import {$, node, button, status} from './dom.mjs?v=47'
 const morph = attachYearweave($('yearweave'))
 const echo = setupEcho({show, analyze: () => $('review').click(), demo: () => $('demo').click()})
 const out = $('output'), mode = $('mode')
@@ -112,7 +112,7 @@ function sources() {
     const box = node($('sources'), 'div', '', 'source' + (row.private ? ' private' : ''))
     box.tabIndex = -1
     box.id = 'source' + row.id
-    node(box, 'small', label(row) + (row.category ? ' · ' + row.category : '') + (row.ambiguous ? ' · day-first' : ''))
+    node(box, 'small', label(row) + (row.category ? ' · ' + row.category : '') + (row.source && row.source !== row.category ? ' · ' + row.source : '') + (row.ambiguous ? ' · day-first' : ''))
     node(box, 'p', row.text)
     const line = node(box, 'div', '', 'line')
     const tag = node(line, 'label', ' Private')
@@ -126,7 +126,7 @@ function sources() {
   }
 }
 
-function add(text) {
+function add(text, {source = '', private: hidden = false} = {}) {
   const values = parse(text)
   const current = guided ? [] : rows
   const {fresh, duplicates} = annotate(values, current)
@@ -134,23 +134,47 @@ function add(text) {
     throw Error('Too much material. Use a smaller batch: up to 150 entries and 32,000 characters.')
   if (!fresh.length) throw Error('All ' + duplicates.length + ' entries were already added.')
   if (guided) resetWorkspaceData()
-  rows = current.concat(fresh.map(r => ({...r, id: ++sequence, private: false})))
+  rows = current.concat(fresh.map(r => ({...r, id: ++sequence, private: hidden, ...(source && {source, category: r.category === 'Other' ? source : r.category})})))
   focusMonth = null
   page = 'review'
   echo.close()
   change()
   const undated = fresh.filter(r => !r.month).length
-  status(fresh.length + (fresh.length === 1 ? ' entry added' : ' entries added') + (duplicates.length ? ', ' + duplicates.length + ' duplicates skipped' : '') + (undated ? ', ' + undated + ' without a date' : '') + '. Check privacy before analysis.')
+  status(fresh.length + (fresh.length === 1 ? ' entry added' : ' entries added') + (source ? ' from ' + source + (hidden ? ', marked private' : '') : '') + (duplicates.length ? ', ' + duplicates.length + ' duplicates skipped' : '') + (undated ? ', ' + undated + ' without a date' : '') + '. Check privacy before analysis.')
 }
 $('add').onclick = () => { try { add($('notes').value); $('notes').value = '' } catch (e) { status(e.message) } }
+// Attach: the user names the kind of evidence first, so the picker filters files and the import is checked against that kind.
+const SOURCES = {
+  journal: {label: 'Journal', accept: '.txt,.md,.text'},
+  calendar: {label: 'Calendar', accept: '.ics', fits: t => /^\s*BEGIN:VCALENDAR/i.test(t), wrong: 'This file is not a calendar export. Choose an .ics file or another type.'},
+  spending: {label: 'Expenses & activity', accept: '.csv,.tsv', fits: t => /[,\t;]/.test(t.trim().split(/\r?\n/)[0]), wrong: 'This file has no header row with columns. Choose a CSV or TSV export or another type.'},
+  project: {label: 'Project log', accept: '.txt,.md,.log,.csv,.tsv'},
+  retro: {label: 'Retrospective', accept: '.md,.txt'}
+}
+const attachKind = () => SOURCES[$('attachForm').elements.kind.value]
+$('attachBtn').onclick = () => {
+  $('attachError').textContent = ''
+  $('file').accept = attachKind().accept
+  $('attach').showModal()
+  $('attachForm').querySelector('input[name=kind]:checked').focus()
+}
+$('attachKinds').onchange = () => { $('file').accept = attachKind().accept; $('attachError').textContent = '' }
+$('attachCancel').onclick = () => $('attach').close()
+$('attach').addEventListener('close', () => $('attachBtn').focus())
 $('file').onchange = async e => {
   const file = e.target.files[0]
   e.target.value = ''
   if (!file) return
+  const kind = attachKind()
   try {
     if (file.size > LIMITS.chars) throw Error('Choose a file under 32 KB.')
-    add(await file.text())
-  } catch (e) { status(e.message) }
+    const text = await file.text()
+    if (kind.fits && !kind.fits(text)) throw Error(kind.wrong)
+    add(text, {source: kind.label, private: $('attachPrivate').checked})
+    $('attachPrivate').checked = false
+    if ($('drawerComposer').contains($('attachBtn'))) echo.openEvidence()
+    $('attach').close()
+  } catch (e) { $('attachError').textContent = e.message; status(e.message) }
 }
 
 function sample() {

@@ -6,15 +6,15 @@
 <meta name="yearleaf-api" content="https://yearleaf-seven.vercel.app/api/analyze">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://yearleaf-seven.vercel.app; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Yearleaf — Year in review</title>
-<link rel="stylesheet" href="style.css?v=46">
-<script type="module" src="app.mjs?v=46"></script>
-<link rel="modulepreload" href="dom.mjs?v=46">
-<link rel="modulepreload" href="core.mjs?v=46">
-<link rel="modulepreload" href="data.mjs?v=46">
-<link rel="modulepreload" href="ai.mjs?v=46">
-<link rel="modulepreload" href="echo.mjs?v=46">
-<link rel="modulepreload" href="yearweave.mjs?v=46">
-<link rel="stylesheet" href="echo.css?v=46">
+<link rel="stylesheet" href="style.css?v=47">
+<script type="module" src="app.mjs?v=47"></script>
+<link rel="modulepreload" href="dom.mjs?v=47">
+<link rel="modulepreload" href="core.mjs?v=47">
+<link rel="modulepreload" href="data.mjs?v=47">
+<link rel="modulepreload" href="ai.mjs?v=47">
+<link rel="modulepreload" href="echo.mjs?v=47">
+<link rel="modulepreload" href="yearweave.mjs?v=47">
+<link rel="stylesheet" href="echo.css?v=47">
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -66,7 +66,7 @@
 <div id="composer">
 <label for="notes" class="sr">Share a memory or paste dated notes, one entry per line</label>
 <textarea id="notes" rows="3" maxlength="32000" placeholder="In March, something changed when…"></textarea>
-<div class="composerActions"><label class="upload"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10l-7 7a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l8-8"/></svg>Attach<input id="file" type="file" accept=".csv,.txt,.md,.ics,.tsv,.text,.log" aria-label="Import file"></label>
+<div class="composerActions"><button type="button" id="attachBtn" class="upload" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10l-7 7a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l8-8"/></svg>Attach</button>
 <button id="add" class="primary" aria-label="Add notes to this review">Add memory ↑</button></div>
 </div>
 </div>
@@ -102,6 +102,20 @@
 </div>
 </section>
 <footer>Yearleaf · Check AI interpretations against the original entries. Only explicit notebook saves persist.</footer>
+<dialog id="attach" aria-labelledby="attachTitle" aria-describedby="attachHelp">
+<form method="dialog" id="attachForm"><small>ADD EVIDENCE</small><h2 id="attachTitle">What are you bringing?</h2>
+<p id="attachHelp" class="hint">Pick the kind of record so Yearleaf reads it the right way. Up to 32 KB per file. Nothing leaves your device until you analyze.</p>
+<fieldset id="attachKinds"><legend class="sr">Evidence type</legend>
+<label class="kind"><input type="radio" name="kind" value="journal" checked><span><strong>Journal or notes</strong><em>.txt or .md · one dated line per entry, or dated headings</em></span></label>
+<label class="kind"><input type="radio" name="kind" value="calendar"><span><strong>Calendar export</strong><em>.ics from Google, Apple or Outlook calendar</em></span></label>
+<label class="kind"><input type="radio" name="kind" value="spending"><span><strong>Expense or activity CSV</strong><em>.csv or .tsv with a header row and a date column</em></span></label>
+<label class="kind"><input type="radio" name="kind" value="project"><span><strong>Project log</strong><em>.txt, .md, .log or .csv · release notes, standups, tickets</em></span></label>
+<label class="kind"><input type="radio" name="kind" value="retro"><span><strong>Retrospective</strong><em>.md or .txt · dated sections from team or personal retros</em></span></label>
+</fieldset>
+<label class="check"><input type="checkbox" id="attachPrivate"> Mark everything in this file private</label>
+<p id="attachError" role="alert"></p>
+<div class="attachActions"><button type="button" id="attachCancel">Cancel</button><label class="upload primary" id="attachChoose">Choose file<input id="file" type="file" accept=".txt,.md,.text"></label></div>
+</form></dialog>
 <dialog id="auth" aria-labelledby="authTitle">
 <form id="credentials"><small>LOCAL NOTEBOOK</small><h2 id="authTitle"></h2>
 <p id="authHelp"></p>
