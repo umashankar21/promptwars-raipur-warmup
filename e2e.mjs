@@ -1,5 +1,5 @@
 // Browser journey test without dependencies: static server + headless Chrome over the DevTools protocol.
-// Run: node e2e.mjs   (CHROME=/path/to/chrome to override, SHOTS=dir to save screenshots)
+// Run: node e2e.mjs   (CHROME=/path/to/chrome, SHOTS=dir for screenshots, BASE=deployed URL to test a live site)
 import {createServer} from 'node:http'
 import {readFile, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {spawn} from 'node:child_process'
@@ -18,7 +18,7 @@ const server = createServer(async (req, res) => {
   try { res.writeHead(200, {'Content-Type': types[extname(file)]}).end(await readFile(file)) } catch { res.writeHead(404).end() }
 }).listen(0, '127.0.0.1')
 await new Promise(r => server.once('listening', r))
-const url = `http://127.0.0.1:${server.address().port}/`
+const url = process.env.BASE || `http://127.0.0.1:${server.address().port}/`
 
 const profileDir = await mkdtemp(join(tmpdir(), 'yearleaf-e2e-'))
 const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profileDir}`, 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']})
