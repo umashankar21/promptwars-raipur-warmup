@@ -46,41 +46,52 @@ async function candidates(key, signal, fetcher, preferred) {
 const STOPS = {SAFETY: 'Gemini stopped for safety reasons. Remove sensitive entries and retry.', RECITATION: 'Gemini stopped to avoid quoting a source. Try again.',
   MAX_TOKENS: 'The answer was cut off before it finished. Try fewer entries or a narrower question.', PROHIBITED_CONTENT: 'Gemini declined this content. Remove sensitive entries and retry.'}
 const FALLBACK = new Set([404, 429, 500, 502, 503, 504])
-const ATTEMPTS = 3
+const ATTEMPT_MS = 24_000, TOTAL_MS = 52_000
+// Gemini 3 models take a thinking level; 2.x models take a token budget. Either is dropped if a model rejects it.
+const thinking = name => +version(name) >= 3 ? {thinkingLevel: 'low'} : {thinkingBudget: 512}
 
-// Tries up to three candidate models. A model that is retired (404) is dropped for this key; an overloaded one is skipped for this call.
-export async function gemini(key, {system, user}, signal, fetcher = fetch, preferred) {
+// Tries candidate models in order within one time budget. Each attempt is capped, so a slow or overloaded model hands over to the next.
+// A retired model (404) is dropped for this key.
+export async function gemini(key, {system, user}, signal, fetcher = fetch, preferred, {attemptMs = ATTEMPT_MS, totalMs = TOTAL_MS} = {}) {
   const list = await candidates(key, signal, fetcher, preferred)
+  const deadline = Date.now() + totalMs
   let last
-  for (const name of list.slice(0, ATTEMPTS)) {
+  for (const name of list) {
+    const remaining = deadline - Date.now()
+    if (remaining < 4000) break
+    const attempt = new AbortController()
+    const timer = setTimeout(() => attempt.abort(), Math.min(attemptMs, remaining))
+    const onAbort = () => attempt.abort()
+    signal?.addEventListener('abort', onAbort, {once: true})
     const body = {
       systemInstruction: {parts: [{text: system}]},
       contents: [{role: 'user', parts: [{text: user}]}],
-      generationConfig: {responseMimeType: 'application/json', responseSchema: gemSchema(SCHEMA), temperature: 0.3, thinkingConfig: {thinkingBudget: 512}}
+      generationConfig: {responseMimeType: 'application/json', responseSchema: gemSchema(SCHEMA), temperature: 0.3, thinkingConfig: thinking(name)}
     }
     let result
     try {
-      try { result = await call(name + ':generateContent', key, signal, body, fetcher) }
+      try { result = await call(name + ':generateContent', key, attempt.signal, body, fetcher) }
       catch (e) {
-        // Some models reject a thinking budget; retry the same model once without it.
         if (e.status !== 400) throw e
         delete body.generationConfig.thinkingConfig
-        result = await call(name + ':generateContent', key, signal, body, fetcher)
+        result = await call(name + ':generateContent', key, attempt.signal, body, fetcher)
       }
     } catch (e) {
-      if (!FALLBACK.has(e.status) || signal?.aborted) throw e
+      if (signal?.aborted) throw e
+      const slow = attempt.signal.aborted
+      if (!slow && !FALLBACK.has(e.status)) throw e
       if (e.status === 404) models.set(key, models.get(key).filter(m => m !== name))
-      last = e
+      last = slow ? Error('Gemini took too long to answer. Try again or use fewer entries.') : e
       continue
-    }
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort) }
     if (result.promptFeedback?.blockReason) throw Error('Gemini blocked this request (' + result.promptFeedback.blockReason + '). Remove sensitive entries and retry.')
     const candidate = result.candidates?.[0]
     if (STOPS[candidate?.finishReason]) throw Error(STOPS[candidate.finishReason])
     const raw = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || ''
     if (!raw) throw Error('Gemini returned an empty answer' + (candidate?.finishReason ? ' (' + candidate.finishReason + ')' : '') + '. Try again.')
-    return raw
+    return Object.assign(new String(raw), {model: name.replace('models/', '')})
   }
-  throw last || Error('No Gemini model is available for this key.')
+  throw last || Error('No Gemini model answered in time. Try again shortly.')
 }
 
 async function onDevice({system, user}, signal) {
@@ -102,7 +113,7 @@ async function hosted(endpoint, rows, task, question, previous, history, extra, 
       records: rows.map(({id, text}) => ({id, text}))})})
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw Error(data.error || `Yearleaf AI returned ${response.status}. Try again or use another engine.`)
-  return {...check(JSON.stringify(data), rows), repaired: !!data.repaired}
+  return {...check(JSON.stringify(data), rows), repaired: !!data.repaired, ...(typeof data.model === 'string' ? {model: data.model.slice(0, 60)} : {})}
 }
 
 // Live analysis only: never substitutes prewritten text. A reply that fails validation gets exactly one repair attempt.
@@ -112,9 +123,10 @@ export async function generate({rows, task, question = '', previous, history = [
   const parts = promptParts(rows, task, question, previous, history, extra)
   const ask = p => engine === 'gemini' ? gemini(key, p, signal, fetcher, preferred) : onDevice(p, signal)
   const raw = await ask(parts)
-  try { return {...check(raw, rows), repaired: false} } catch (first) {
+  const model = raw?.model
+  try { return {...check(String(raw), rows), repaired: false, ...(model ? {model} : {})} } catch (first) {
     const retry = await ask({...parts, user: parts.user + '\nYour previous reply was rejected: ' + first.message + ' Return corrected JSON using only the supplied ids.'})
-    try { return {...check(retry, rows), repaired: true} }
+    try { return {...check(String(retry), rows), repaired: true, ...(retry?.model ? {model: retry.model} : {})} }
     catch (second) { throw Error('The AI reply could not be verified (' + second.message + '). Try again or use fewer entries.') }
   }
 }

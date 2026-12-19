@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {parse,eligible,prompt,promptParts,validate,check} from './core.mjs'
 import {findDate,annotate,profile,facts,leaks,table,growthMetrics} from './data.mjs'
-import {generate,pickModel,rankModels} from './ai.mjs'
+import {generate,gemini,pickModel,rankModels} from './ai.mjs'
 import {POST,readBody,limited} from './api/analyze.js'
 import {example,notes,privateIds} from './example.mjs'
 import {createBook,openBook,seal} from './vault.mjs'
@@ -173,7 +173,9 @@ test('overloaded or retired models fall back to the next candidate; thinking bud
  const out=await generate(live(busy.fetcher,{key:'fallback-key'}))
  assert.equal(out.items[0].title,'t')
  assert.deepEqual(busy.calls.filter(c=>c.body).map(c=>c.url.match(/models\/([^:]+)/)[1]),['gemini-3.0-flash','gemini-2.5-flash'])
- assert.equal(busy.calls[1].body.generationConfig.thinkingConfig.thinkingBudget,512)
+ assert.deepEqual(busy.calls[1].body.generationConfig.thinkingConfig,{thinkingLevel:'low'})
+ assert.deepEqual(busy.calls[2].body.generationConfig.thinkingConfig,{thinkingBudget:512})
+ assert.equal(out.model,'gemini-2.5-flash')
  const retired=make([404,good,good])
  await generate(live(retired.fetcher,{key:'retired-key'}))
  await generate(live(retired.fetcher,{key:'retired-key'}))
@@ -184,8 +186,24 @@ test('overloaded or retired models fall back to the next candidate; thinking bud
  const posts=noThinking.calls.filter(c=>c.body)
  assert.ok(posts[0].body.generationConfig.thinkingConfig&&!posts[1].body.generationConfig.thinkingConfig)
  assert.equal(posts[0].url,posts[1].url)
- await assert.rejects(generate(live(make([503,503,503]).fetcher,{key:'all-busy'})),/busy \(503\)/)
+ await assert.rejects(generate(live(make([503,503,503,503]).fetcher,{key:'all-busy'})),/busy \(503\)/)
  await assert.rejects(generate(live(make([401]).fetcher,{key:'bad-auth'})),/rejected the key/)
+})
+test('a slow model hands over to the next one within the time budget',async()=>{
+ const list=['gemini-3.0-flash','gemini-3.0-flash-lite'].map(n=>({name:'models/'+n,supportedGenerationMethods:['generateContent']}))
+ const fetcher=(url,options)=>{
+  if(url.includes('/models?'))return Promise.resolve({ok:true,json:async()=>({models:list})})
+  if(url.includes('lite'))return Promise.resolve({ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"items":[]}'}]}}]})})
+  return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(Object.assign(Error('aborted'),{name:'AbortError'}))))
+ }
+ const t=Date.now()
+ const raw=await gemini('slow-key',{system:'s',user:'u'},undefined,fetcher,undefined,{attemptMs:150,totalMs:5000})
+ assert.equal(raw.model,'gemini-3.0-flash-lite')
+ assert.ok(Date.now()-t<2000)
+ const outer=new AbortController()
+ const pending=gemini('slow-key-2',{system:'s',user:'u'},outer.signal,(u,o)=>u.includes('/models?')?Promise.resolve({ok:true,json:async()=>({models:list})}):new Promise((_,rej)=>o.signal.addEventListener('abort',()=>rej(Error('aborted')))),undefined,{attemptMs:5000,totalMs:9000})
+ setTimeout(()=>outer.abort(),100)
+ await assert.rejects(pending,/aborted/)
 })
 test('Gemini failures surface as specific, recoverable errors',async()=>{
  await assert.rejects(generate(live(fakeGemini([],429).fetcher)),/quota/)
